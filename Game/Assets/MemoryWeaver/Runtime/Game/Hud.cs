@@ -1,0 +1,484 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using MemoryWeaver.Story;
+using UnityEngine;
+using UnityEngine.TextCore.Text;
+using UnityEngine.UIElements;
+
+namespace MemoryWeaver.Game
+{
+    /// <summary>Every screen of the demo. Built in code, styled by Hud.uss.</summary>
+    [RequireComponent(typeof(UIDocument))]
+    public sealed class Hud : MonoBehaviour
+    {
+        const float LettersPerSecond = 46f;
+
+        [SerializeField] FontAsset font;
+
+        VisualElement _root, _dialogue, _choices, _playerPlate, _enemyPlate, _playerFill, _healthFill, _armourFill, _armourBar, _crosshair;
+        VisualElement _title, _modal, _fade, _pause;
+        Label _speaker, _line, _more, _playerName, _enemyName, _objective, _keys, _prompt, _callout, _debug;
+        TextField _nameField;
+        GameInput _input;
+        AudioDirector _audio;
+        bool _continue;
+        float _calloutLeft;
+
+        public event Action<string, bool> StartRequested;
+        public event Action ResumeRequested, TitleRequested, QuitRequested;
+
+        /// <summary>True while a screen needs the mouse pointer.</summary>
+        public bool NeedsPointer => IsShown(_title) || IsShown(_choices) || IsShown(_modal) && _modalNeedsPointer || IsShown(_pause);
+        bool _modalNeedsPointer;
+
+        public bool IsPaused => IsShown(_pause);
+        public bool IsWaitingForContinue { get; private set; }
+        public IReadOnlyList<VisualElement> OpenChoices { get; private set; } = Array.Empty<VisualElement>();
+
+        public void Bind(FontAsset fontAsset) => font = fontAsset;
+
+        public void Initialise(GameInput input, AudioDirector audioDirector)
+        {
+            _input = input;
+            _audio = audioDirector;
+            BuildPause();
+        }
+
+        /// <summary>Starts the game as the title buttons do. Used by tests.</summary>
+        public void RequestStart(bool toFight) => StartRequested?.Invoke(PlayerName(), toFight);
+
+        /// <summary>What a click on the dialogue box does. Also used by tests.</summary>
+        public void Continue() => _continue = true;
+
+        void Awake()
+        {
+            _root = GetComponent<UIDocument>().rootVisualElement;
+            _root.AddToClassList("root");
+            _root.style.unityFontDefinition = FontDefinition.FromSDFFont(font);
+            BuildCombat();
+            BuildDialogue();
+            _modal = Add(_root, "fill", "shade", "center");
+            _fade = Add(_root, "fill");
+            _fade.pickingMode = PickingMode.Ignore;
+            BuildTitle();
+            _pause = Add(_root, "fill", "shade", "center");
+            _debug = Text(_root, "", "debug");
+            foreach (var element in new[] { _modal, _pause, _debug, _dialogue, _choices, _playerPlate, _enemyPlate, _crosshair, _objective, _prompt, _callout, _keys })
+                Show(element, false);
+        }
+
+        void Update()
+        {
+            if (_calloutLeft > 0 && (_calloutLeft -= Time.deltaTime) <= 0) Show(_callout, false);
+        }
+
+        // ------------------------------------------------------------ building
+
+        void BuildTitle()
+        {
+            _title = Add(_root, "fill", "center");
+            var card = Add(_title, "title-card");
+            Text(card, "Memory Weaver", "title-name");
+            Text(card, "เดโมทดสอบระบบ", "title-sub");
+            Text(card, "ชื่อของคุณ (สลักลงบนป้าย)", "field-label");
+            _nameField = new TextField { maxLength = 16, value = "นิม" };
+            _nameField.AddToClassList("name-field");
+            card.Add(_nameField);
+            NewButton(card, "เริ่มเกม", () => StartRequested?.Invoke(PlayerName(), false));
+            NewButton(card, "ข้ามไปการต่อสู้", () => StartRequested?.Invoke(PlayerName(), true));
+            NewButton(card, "ตั้งค่าเสียงและเมาส์", () => ShowPause(true, fromTitle: true));
+            NewButton(card, "ออกจากเกม", () => QuitRequested?.Invoke());
+        }
+
+        string PlayerName() => string.IsNullOrWhiteSpace(_nameField.value) ? "นิม" : _nameField.value.Trim();
+
+        void BuildDialogue()
+        {
+            _dialogue = Add(_root, "dialogue");
+            _speaker = Text(_dialogue, "", "speaker");
+            _line = Text(_dialogue, "", "line");
+            _more = Text(_dialogue, "คลิก หรือ E", "more");
+            _dialogue.RegisterCallback<ClickEvent>(_ => Continue());
+            _choices = Add(_root, "choices");
+        }
+
+        void BuildCombat()
+        {
+            _playerPlate = Add(_root, "player-plate");
+            _playerName = Text(_playerPlate, "", "player-name");
+            _playerFill = Bar(_playerPlate, false, null, out _);
+            _enemyPlate = Add(_root, "enemy-plate");
+            _enemyName = Text(_enemyPlate, "", "enemy-name");
+            _healthFill = Bar(_enemyPlate, false, "bar-fill--enemy", out _);
+            _armourFill = Bar(_enemyPlate, true, "bar-fill--armour", out _armourBar);
+            _objective = Text(_root, "", "objective");
+            _keys = Text(_root, "", "keys");
+            _prompt = Text(_root, "", "prompt");
+            _callout = Text(_root, "", "callout");
+            _crosshair = Add(_root, "crosshair");
+        }
+
+        void BuildPause()
+        {
+            var panel = Add(_pause, "panel");
+            Text(panel, "ตั้งค่า", "panel-title");
+            Slider(panel, "เพลง", _audio.Volume(Bus.Music), v => _audio.SetVolume(Bus.Music, v));
+            Slider(panel, "เสียงเอฟเฟกต์", _audio.Volume(Bus.Sfx), v => _audio.SetVolume(Bus.Sfx, v));
+            Slider(panel, "บรรยากาศ", _audio.Volume(Bus.Ambience), v => _audio.SetVolume(Bus.Ambience, v));
+            Slider(panel, "เสียงตัวละคร", _audio.Volume(Bus.Voice), v => _audio.SetVolume(Bus.Voice, v));
+            Slider(panel, "เสียงเมนู", _audio.Volume(Bus.Ui), v => _audio.SetVolume(Bus.Ui, v));
+            Slider(panel, "ความไวเมาส์", _input.Sensitivity / 2f, v => _input.Sensitivity = Mathf.Max(0.1f, v * 2f));
+            NewButton(panel, "กลับ", () => ResumeRequested?.Invoke());
+            _toTitle = NewButton(panel, "กลับหน้าแรก", () => TitleRequested?.Invoke());
+        }
+
+        Button _toTitle;
+
+        // ------------------------------------------------------------ screens
+
+        public void ShowTitle(bool show) => Show(_title, show);
+
+        public void ShowPause(bool show, bool fromTitle = false)
+        {
+            Show(_toTitle, !fromTitle);
+            Show(_pause, show);
+        }
+
+        public void ShowPlayerPlate(string playerName)
+        {
+            _playerName.text = playerName;
+            Show(_playerPlate, true);
+        }
+
+        public void ShowEnemyPlate(string enemyName)
+        {
+            _enemyName.text = enemyName;
+            _enemyPlate.style.opacity = 1;
+            Show(_enemyPlate, true);
+        }
+
+        public void HideCombat()
+        {
+            foreach (var element in new[] { _playerPlate, _enemyPlate, _crosshair, _keys }) Show(element, false);
+        }
+
+        public void HideEverything()
+        {
+            HideCombat();
+            foreach (var element in new[] { _dialogue, _choices, _modal, _objective, _prompt, _callout }) Show(element, false);
+            _playerName.style.opacity = 1;
+            IsWaitingForContinue = false;
+            OpenChoices = Array.Empty<VisualElement>();
+        }
+
+        public void SetBars(float player, float health, float armour)
+        {
+            _playerFill.style.width = Length.Percent(player * 100);
+            _healthFill.style.width = Length.Percent(health * 100);
+            _armourFill.style.width = Length.Percent(armour * 100);
+            Show(_armourBar, armour > 0.001f);
+        }
+
+        public float EnemyPlateOpacity
+        {
+            set => _enemyPlate.style.opacity = value;
+        }
+
+        public float PlayerNameOpacity
+        {
+            set => _playerName.style.opacity = value;
+        }
+
+        public void SetCrosshair(bool show) => Show(_crosshair, show);
+
+        public void SetObjective(string text) => SetOptional(_objective, text);
+
+        public void SetPrompt(string text) => SetOptional(_prompt, text);
+
+        public void SetKeys(string text) => SetOptional(_keys, text);
+
+        public void SetDebug(string text) => SetOptional(_debug, text);
+
+        public void CallOut(string text, float seconds)
+        {
+            SetOptional(_callout, text);
+            _calloutLeft = seconds;
+        }
+
+        public IEnumerator Fade(Color color, float from, float to, float seconds)
+        {
+            _fade.style.backgroundColor = color;
+            for (float t = 0; t < 1; t += Time.unscaledDeltaTime / Mathf.Max(seconds, 0.01f))
+            {
+                _fade.style.opacity = Mathf.Lerp(from, to, Ease.InOut(t));
+                yield return null;
+            }
+            _fade.style.opacity = to;
+        }
+
+        // ------------------------------------------------------------ dialogue
+
+        public IEnumerator Say(string who, string text)
+        {
+            bool narration = string.IsNullOrEmpty(who);
+            _speaker.text = who;
+            Show(_speaker, !narration);
+            _line.EnableInClassList("narration", narration);
+            Show(_dialogue, true);
+            Show(_more, false);
+            yield return null;
+            _continue = false;
+            // Reveals whole characters with their Thai vowel and tone marks, so nothing jumps.
+            var stops = System.Globalization.StringInfo.ParseCombiningCharacters(text);
+            for (float shown = 0; shown < stops.Length; shown += LettersPerSecond * Time.deltaTime)
+            {
+                int stop = stops[(int)shown];
+                // The hidden rest keeps line breaks where they will end up.
+                _line.text = text[..stop] + "<alpha=#00>" + text[stop..];
+                if (TakeContinue()) break;
+                yield return null;
+            }
+            _line.text = text;
+            Show(_more, true);
+            yield return WaitForContinue();
+            _audio.Play("ui_menu_button_click", Bus.Ui, 0.7f);
+        }
+
+        public void EndDialogue() => Show(_dialogue, false);
+
+        public IEnumerator WaitForContinue()
+        {
+            yield return null;
+            _continue = false;
+            IsWaitingForContinue = true;
+            while (!TakeContinue()) yield return null;
+            IsWaitingForContinue = false;
+        }
+
+        bool TakeContinue()
+        {
+            bool pressed = (_continue || _input.ContinuePressed) && !IsPaused;
+            _continue = false;
+            return pressed;
+        }
+
+        /// <summary>Choices with a price take a second click to confirm.</summary>
+        public IEnumerator Choose(IReadOnlyList<StoryChoice> choices, Action<StoryChoice> chosen)
+        {
+            StoryChoice picked = null;
+            StoryChoice armed = null;
+            var rows = new List<VisualElement>();
+            _choices.Clear();
+            foreach (var choice in choices)
+            {
+                var row = Add(_choices, "choice");
+                row.focusable = true;
+                var label = Text(row, choice.text, "choice-text");
+                if (!string.IsNullOrEmpty(choice.price)) Text(row, choice.price, "choice-price");
+                rows.Add(row);
+                void Pick()
+                {
+                    if (string.IsNullOrEmpty(choice.price) || armed == choice)
+                    {
+                        picked = choice;
+                        return;
+                    }
+                    armed = choice;
+                    for (int i = 0; i < rows.Count; i++)
+                    {
+                        bool isArmed = choices[i] == choice;
+                        rows[i].EnableInClassList("choice--armed", isArmed);
+                        rows[i].Q<Label>(className: "choice-text").text = isArmed ? $"ยืนยัน: {choices[i].text}" : choices[i].text;
+                    }
+                    _audio.Play("ui_menu_button_click", Bus.Ui);
+                }
+                row.RegisterCallback<ClickEvent>(_ => Pick());
+                row.RegisterCallback<NavigationSubmitEvent>(_ => Pick());
+                row.userData = (Action)Pick;
+            }
+            Show(_choices, true);
+            rows[0].Focus();
+            OpenChoices = rows;
+            while (picked == null) yield return null;
+            OpenChoices = Array.Empty<VisualElement>();
+            Show(_choices, false);
+            _audio.Play("ui_menu_button_confirm", Bus.Ui);
+            chosen(picked);
+        }
+
+        // ------------------------------------------------------------ panels
+
+        public IEnumerator InspectTag(string front, string back)
+        {
+            OpenModal(false);
+            var tag = Add(_modal, "tag");
+            var text = Text(tag, front, "tag-text");
+            var hint = Text(_modal, "กดเพื่อพลิกป้าย", "hint");
+            yield return WaitForContinue();
+            _audio.Play("syn_rope", Bus.Sfx, 0.5f);
+            for (float t = 0; t < 1; t += Time.deltaTime / 0.35f)
+            {
+                float turn = Mathf.Cos(t * Mathf.PI);
+                tag.style.scale = new Scale(new Vector2(Mathf.Max(0.02f, Mathf.Abs(turn)), 1));
+                if (turn < 0 && text.text != back)
+                {
+                    text.text = back;
+                    text.AddToClassList("tag-text--hand");
+                }
+                yield return null;
+            }
+            tag.style.scale = new Scale(Vector2.one);
+            text.text = back;
+            hint.text = "กดเพื่อเก็บป้าย";
+            yield return WaitForContinue();
+            Show(_modal, false);
+        }
+
+        /// <summary>Three presses on a closing ring. The result is scripted: slip, crooked, held.</summary>
+        public IEnumerator TieKnot()
+        {
+            string[] results = { "หลุด", "เบี้ยว", "อยู่แล้ว" };
+            OpenModal(false);
+            var ring = Add(_modal, "ring");
+            var text = Text(ring, "", "ring-text");
+            var moving = Add(ring, "ring-moving");
+            Text(_modal, "กดเมื่อวงสีขาวทับวงสีทอง", "hint");
+            foreach (string result in results)
+            {
+                text.text = "";
+                float t = 0;
+                yield return null;
+                _continue = false;
+                IsWaitingForContinue = true;
+                while (!TakeContinue())
+                {
+                    t += Time.deltaTime / 1.5f;
+                    float size = Mathf.Lerp(420, 150, Mathf.PingPong(t, 1));
+                    moving.style.width = moving.style.height = size;
+                    float half = size / 2;
+                    moving.style.borderTopLeftRadius = moving.style.borderTopRightRadius = half;
+                    moving.style.borderBottomLeftRadius = moving.style.borderBottomRightRadius = half;
+                    yield return null;
+                }
+                IsWaitingForContinue = false;
+                _audio.Play("syn_rope", Bus.Sfx);
+                text.text = result;
+                yield return new WaitForSeconds(0.65f);
+            }
+            Show(_modal, false);
+        }
+
+        /// <summary>The notebook page of this evening. When blank is true the writing leaves the page.</summary>
+        public IEnumerator Notebook(string title, string text, bool blank)
+        {
+            OpenModal(false);
+            var paper = Add(_modal, "paper");
+            var heading = Text(paper, title, "paper-title");
+            var body = Text(paper, text, "paper-text");
+            var note = Text(paper, blank ? "" : "บันทึกลงสมุดแล้ว", "paper-note");
+            _audio.Play(blank ? "syn_fading" : "ui_memory_item_gain", Bus.Ui);
+            if (blank)
+            {
+                yield return new WaitForSeconds(1.1f);
+                for (float t = 0; t < 1; t += Time.deltaTime / 2.2f)
+                {
+                    body.style.opacity = 1 - Ease.InOut(t);
+                    heading.style.opacity = 1 - Ease.InOut(Mathf.Clamp01(t * 1.6f - 0.6f));
+                    yield return null;
+                }
+                body.style.opacity = heading.style.opacity = 0;
+                note.text = "หน้านี้ว่างเปล่า";
+            }
+            yield return WaitForContinue();
+            Show(_modal, false);
+        }
+
+        public IEnumerator Menu(string title, string text, string[] options, Action<int> chosen)
+        {
+            int picked = -1;
+            OpenModal(true);
+            var panel = Add(_modal, "panel");
+            Text(panel, title, "panel-title");
+            Text(panel, text, "end-text");
+            var rows = new List<VisualElement>();
+            for (int i = 0; i < options.Length; i++)
+            {
+                int index = i;
+                var button = NewButton(panel, options[i], () => picked = index);
+                button.userData = (Action)(() => picked = index);
+                rows.Add(button);
+            }
+            OpenChoices = rows;
+            while (picked < 0) yield return null;
+            OpenChoices = Array.Empty<VisualElement>();
+            Show(_modal, false);
+            chosen(picked);
+        }
+
+        void OpenModal(bool pointer)
+        {
+            _modal.Clear();
+            _modalNeedsPointer = pointer;
+            Show(_modal, true);
+        }
+
+        // ------------------------------------------------------------ helpers
+
+        static void Show(VisualElement element, bool show) => element.EnableInClassList("hidden", !show);
+
+        static bool IsShown(VisualElement element) => !element.ClassListContains("hidden");
+
+        static void SetOptional(Label label, string text)
+        {
+            if (!string.IsNullOrEmpty(text)) label.text = text;
+            Show(label, !string.IsNullOrEmpty(text));
+        }
+
+        static VisualElement Add(VisualElement parent, params string[] classes)
+        {
+            var element = new VisualElement();
+            foreach (string name in classes) element.AddToClassList(name);
+            parent.Add(element);
+            return element;
+        }
+
+        static Label Text(VisualElement parent, string text, string style)
+        {
+            var label = new Label(text) { pickingMode = PickingMode.Ignore };
+            label.AddToClassList(style);
+            parent.Add(label);
+            return label;
+        }
+
+        static VisualElement Bar(VisualElement parent, bool thin, string fillStyle, out VisualElement bar)
+        {
+            bar = Add(parent, "bar");
+            if (thin) bar.AddToClassList("bar--thin");
+            var fill = Add(bar, "bar-fill");
+            if (fillStyle != null) fill.AddToClassList(fillStyle);
+            return fill;
+        }
+
+        Button NewButton(VisualElement parent, string text, Action clicked)
+        {
+            var button = new Button(() =>
+            {
+                _audio.Play("ui_menu_button_confirm", Bus.Ui);
+                clicked();
+            }) { text = text };
+            button.RemoveFromClassList(Button.ussClassName);
+            button.AddToClassList("button");
+            parent.Add(button);
+            return button;
+        }
+
+        static void Slider(VisualElement parent, string label, float value, Action<float> changed)
+        {
+            var slider = new Slider(label, 0, 1) { value = value };
+            slider.AddToClassList("slider");
+            slider.RegisterValueChangedCallback(e => changed(e.newValue));
+            parent.Add(slider);
+        }
+    }
+}

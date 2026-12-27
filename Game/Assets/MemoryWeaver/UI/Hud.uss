@@ -1,0 +1,75 @@
+/* Slate dusk, brass trim, paper for memories. Hex values follow Palette.cs. */
+.root { flex-grow: 1; -unity-text-generator: advanced; color: #EDE9E2; font-size: 28px; }
+.fill { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.hidden { display: none; }
+
+.shade { background-color: rgba(20, 26, 46, 0.72); }
+.center { align-items: center; justify-content: center; }
+
+/* Title */
+.title-card { width: 640px; align-items: stretch; }
+.title-name { font-size: 84px; -unity-font-style: bold; -unity-text-align: middle-center; color: #EDE9E2; text-shadow: 0 3px 14px rgba(20, 26, 46, 0.9); }
+.title-sub { font-size: 30px; -unity-text-align: middle-center; color: #FFC46B; margin-bottom: 40px; text-shadow: 0 2px 8px rgba(20, 26, 46, 0.9); }
+.field-label { font-size: 24px; color: #CCD4E6; margin-bottom: 6px; }
+.name-field { margin: 0 0 22px 0; }
+.name-field > .unity-base-text-field__input { background-color: rgba(38, 48, 79, 0.92); border-color: #D1A34D; border-width: 0 0 2px 0; border-radius: 4px; padding: 10px 16px; font-size: 32px; color: #EDE9E2; }
+
+.button { background-color: rgba(38, 48, 79, 0.92); border-width: 0 0 0 4px; border-color: #D1A34D; border-radius: 3px; color: #EDE9E2; font-size: 30px; padding: 12px 24px; margin: 6px 0; -unity-text-align: middle-left; transition: background-color 0.12s, translate 0.12s; }
+.button:hover, .button:focus { background-color: #4A5C76; translate: 8px 0; }
+.button:active { background-color: #D1A34D; color: #1A1729; }
+
+/* Dialogue */
+.dialogue { position: absolute; left: 50%; bottom: 54px; width: 1280px; translate: -50% 0; min-height: 190px; background-color: rgba(20, 26, 46, 0.90); border-radius: 6px; border-width: 2px 0 0 0; border-color: #D1A34D; padding: 34px 48px 30px 48px; }
+.speaker { position: absolute; left: 40px; top: -30px; background-color: #D1A34D; color: #1A1729; font-size: 28px; -unity-font-style: bold; padding: 6px 26px; border-radius: 4px; }
+.line { font-size: 33px; white-space: normal; }
+.narration { color: #CCD4E6; -unity-font-style: italic; }
+.more { position: absolute; right: 30px; bottom: 14px; font-size: 22px; color: #FFC46B; }
+
+.choices { position: absolute; left: 50%; bottom: 280px; width: 1000px; translate: -50% 0; }
+.choice { background-color: rgba(38, 48, 79, 0.95); border-width: 0 0 0 5px; border-color: #8B90A0; border-radius: 4px; padding: 14px 28px; margin: 7px 0; transition: background-color 0.12s, border-color 0.12s, translate 0.12s; }
+.choice:hover, .choice:focus { background-color: #4A5C76; border-color: #FFC46B; translate: 8px 0; }
+.choice-text { font-size: 31px; white-space: normal; }
+.choice-price { font-size: 25px; color: #FFC46B; white-space: normal; margin-top: 4px; }
+.choice--armed { border-color: #AB5438; background-color: #AB5438; }
+.choice--armed .choice-price { color: #EDE9E2; }
+
+/* Combat */
+.player-plate { position: absolute; left: 64px; bottom: 58px; width: 440px; }
+.player-name { font-size: 36px; -unity-font-style: bold; text-shadow: 0 2px 6px #141A2E; }
+.enemy-plate { position: absolute; top: 46px; left: 50%; width: 760px; translate: -50% 0; align-items: stretch; }
+.enemy-name { font-size: 32px; -unity-font-style: bold; -unity-text-align: middle-center; text-shadow: 0 2px 6px #141A2E; }
+.bar { height: 16px; background-color: rgba(20, 26, 46, 0.85); border-radius: 8px; margin-top: 6px; overflow: hidden; }
+.bar--thin { height: 9px; border-radius: 5px; }
+.bar-fill { height: 100%; width: 100%; background-color: #FFC46B; transition: width 0.22s ease-out-cubic; }
+.bar-fill--enemy { background-color: #AB5438; }
+.bar-fill--armour { background-color: #CCD4E6; }
+
+.objective { position: absolute; left: 64px; top: 50px; font-size: 28px; color: #EDE9E2; background-color: rgba(20, 26, 46, 0.72); border-width: 0 0 0 4px; border-color: #FFC46B; padding: 10px 24px; border-radius: 3px; }
+.keys { position: absolute; right: 56px; bottom: 54px; font-size: 23px; color: #CCD4E6; -unity-text-align: lower-right; white-space: normal; text-shadow: 0 1px 5px #141A2E; }
+.prompt { position: absolute; left: 50%; bottom: 250px; translate: -50% 0; font-size: 30px; background-color: rgba(20, 26, 46, 0.85); border-width: 2px; border-color: #D1A34D; border-radius: 24px; padding: 8px 34px; }
+.callout { position: absolute; left: 50%; top: 27%; translate: -50% 0; font-size: 44px; -unity-font-style: bold; color: #F3F6FF; text-shadow: 0 2px 12px #26304F; }
+.crosshair { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; translate: -50% -50%; border-radius: 3px; background-color: rgba(237, 233, 226, 0.6); }
+
+/* Paper and wood panels */
+.paper { width: 780px; min-height: 470px; background-color: #EDE9E2; color: #26304F; border-radius: 6px; padding: 54px 62px; border-width: 0 0 0 14px; border-color: #AB5438; }
+.paper-title { font-size: 34px; -unity-font-style: bold; color: #26304F; margin-bottom: 24px; }
+.paper-text { font-size: 33px; color: #26304F; white-space: normal; }
+.paper-note { font-size: 24px; color: #AB5438; margin-top: 34px; white-space: normal; }
+.tag { width: 620px; height: 250px; background-color: #8C7D6B; border-radius: 40px; border-width: 6px; border-color: #5C3F30; align-items: center; justify-content: center; padding: 20px 60px; }
+.tag-text { font-size: 48px; -unity-font-style: bold; color: #1A1729; -unity-text-align: middle-center; white-space: normal; }
+.tag-text--hand { font-size: 31px; -unity-font-style: italic; }
+.hint { margin-top: 26px; font-size: 26px; color: #FFC46B; -unity-text-align: middle-center; }
+
+.ring { width: 220px; height: 220px; border-width: 10px; border-color: #D1A34D; border-radius: 110px; align-items: center; justify-content: center; }
+.ring-moving { position: absolute; left: 50%; top: 50%; translate: -50% -50%; border-width: 5px; border-color: #F3F6FF; }
+.ring-text { font-size: 30px; -unity-font-style: bold; }
+
+/* Settings and end */
+.panel { width: 760px; background-color: rgba(20, 26, 46, 0.95); border-radius: 8px; border-width: 2px 0 0 0; border-color: #D1A34D; padding: 40px 52px; }
+.panel-title { font-size: 42px; -unity-font-style: bold; margin-bottom: 20px; }
+.slider { margin: 8px 0; font-size: 26px; color: #EDE9E2; }
+.slider .unity-base-field__label { color: #EDE9E2; min-width: 240px; }
+.slider .unity-base-slider__dragger { background-color: #FFC46B; border-width: 0; }
+.slider .unity-base-slider__tracker { background-color: #4A5C76; border-width: 0; }
+.end-text { font-size: 30px; color: #CCD4E6; white-space: normal; margin-bottom: 24px; }
+.debug { position: absolute; right: 16px; top: 12px; font-size: 20px; color: #F3F6FF; background-color: rgba(20, 26, 46, 0.8); padding: 6px 14px; }

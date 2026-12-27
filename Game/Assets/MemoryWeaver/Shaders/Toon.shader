@@ -144,13 +144,15 @@ Shader "MemoryWeaver/Toon"
                     Light light = GetAdditionalLight(lightIndex, i.positionWS, half4(1, 1, 1, 1));
                     half reach = light.distanceAttenuation * light.shadowAttenuation;
                     half facing = smoothstep(0.42 - 0.05, 0.42 + 0.05, dot(n, light.direction) * 0.5 + 0.5);
-                    // Two soft steps keep lantern pools readable as drawn light.
-                    half pool = smoothstep(0.03, 0.06, reach) * 0.35 + smoothstep(0.16, 0.24, reach) * 0.65;
-                    color += albedo * light.color * facing * pool * min(reach * 1.6 + 0.10, 1.2);
+                    // Painted steps with uneven edges, so lantern pools read as drawn light.
+                    half level = sqrt(saturate(reach)) * 5.0;
+                    level = max(level + (Noise(i.positionWS * float3(5.0, 1.6, 5.0)) - 0.5) * 0.5 * saturate(level), 0.0);
+                    half steps = floor(level) + smoothstep(0.25, 0.75, frac(level));
+                    color += albedo * light.color * facing * lerp(level, steps, 0.6) * 0.2;
                 LIGHT_LOOP_END
                 #endif
 
-                half rim = smoothstep(0.62, 0.70, 1.0 - saturate(dot(n, v))) * saturate(wrapped + 0.15);
+                half rim = smoothstep(0.62, 0.70, 1.0 - saturate(dot(n, v))) * max(saturate(wrapped + 0.15), 0.35);
                 color += rim * _RimStrength * _RimColor.rgb * (ambient + main.color * 0.5);
                 color += _EmissionColor.rgb;
                 color = lerp(color, _VanishColor.rgb, vanishEdge);
