@@ -1,0 +1,5 @@
+# Git Bash on Windows cannot run CRLF scripts.
+*.sh text eol=lf
+*.awk text eol=lf
+*.tsv text eol=lf
+*.md text eol=lf

@@ -1,0 +1,3 @@
+session-logs/
+session-state/*
+!session-state/.gitkeep
