@@ -218,66 +218,58 @@ def hair(front, back):
     s = sheet
     # fringe, in drawing order from the parting outward: tip on the sheet, depth, width
     L = [
-        (742, 786, -.100, .046, dict(layer=.99, bow=-.003, root=(.012, -.030, .085))),
-        (664, 790, -.101, .024, dict(layer=1.055, bow=.013, root=(.004, -.030, .085))),
-        (632, 690, -.100, .034, dict(layer=1.015, bow=.010, root=(.0, -.028, .085))),
-        (786, 690, -.100, .026, dict(layer=1.0, bow=-.002, root=(.018, -.030, .085))),
-        (548, 668, -.096, .040, dict(layer=1.04, bow=.010, root=(-.006, -.022, .085))),
-        (494, 700, -.090, .040, dict(layer=1.0, bow=.010, root=(-.010, -.018, .085))),
-        (492, 892, -.072, .036, dict(layer=1.03, bow=.016)),
-        (432, 850, -.060, .040, dict(layer=.98, bow=.010)),
-        (940, 700, -.096, .042, dict(layer=1.03, bow=-.014, root=(.026, -.026, .085))),
-        (992, 745, -.086, .042, dict(layer=1.0, bow=-.012, root=(.028, -.020, .085))),
-        (928, 892, -.074, .034, dict(layer=1.035, bow=-.018)),
-        (990, 850, -.060, .042, dict(layer=.98, bow=-.012)),
+        (736, 792, -.101, .060, dict(layer=1.0, bow=-.010, root=(.012, -.030, .085))),
+        (648, 762, -.102, .046, dict(layer=1.045, bow=.020, root=(.004, -.030, .085))),
+        (560, 664, -.097, .052, dict(layer=1.02, bow=.016, root=(-.004, -.024, .085))),
+        (500, 730, -.090, .052, dict(layer=1.0, bow=.016, root=(-.010, -.018, .085))),
+        (474, 890, -.070, .050, dict(layer=1.03, bow=.022)),
+        (424, 846, -.058, .046, dict(layer=.98, bow=.012)),
+        (806, 676, -.101, .042, dict(layer=1.02, bow=-.010, root=(.018, -.030, .085))),
+        (918, 706, -.097, .056, dict(layer=1.035, bow=-.022, root=(.026, -.026, .085))),
+        (984, 752, -.086, .052, dict(layer=1.0, bow=-.018, root=(.028, -.020, .085))),
+        (950, 892, -.072, .048, dict(layer=1.03, bow=-.022)),
+        (996, 846, -.058, .046, dict(layer=.98, bow=-.012)),
     ]
     for x, y, d, w, o in L:
-        lock(front, s(x, y, d), w, **o)
-    # silhouette spikes, both sides: broad at the base, flicking out at the tip
+        lock(front, s(x, y, d), w, **{**dict(thick=.22), **o})
+    # silhouette: a few broad clumps each side, flicking out at the tip
     S = [
-        (178, 362, -.018, .060, dict(layer=1.0, leave=.52)), (143, 577, .024, .062, dict(layer=1.0, leave=.58)),
-        (202, 712, .046, .054, dict(layer=.98, leave=.62)), (226, 782, -.022, .050, dict(layer=.99, leave=.66)),
-        (300, 208, .022, .058, dict(layer=1.0, leave=.40)),
-        (1230, 375, -.018, .060, dict(layer=1.0, leave=.52)), (1264, 585, .024, .062, dict(layer=1.0, leave=.58)),
-        (1214, 712, .046, .054, dict(layer=.98, leave=.62)), (1182, 782, -.022, .050, dict(layer=.99, leave=.66)),
-        (1132, 255, .022, .058, dict(layer=1.0, leave=.40)),
-        (320, 884, .030, .046, dict(layer=.96, leave=.7)), (1095, 884, .030, .046, dict(layer=.96, leave=.7)),
-        (395, 942, .036, .040, dict(layer=.93, leave=.7)), (1016, 948, .036, .040, dict(layer=.93, leave=.7)),
-        (440, 988, .046, .036, dict(layer=.92, leave=.7)), (930, 1020, .050, .036, dict(layer=.92, leave=.7)),
-        (500, 1032, .054, .034, dict(layer=.92, leave=.7)), (868, 1066, .060, .034, dict(layer=.92, leave=.7)),
-        (565, 1078, .062, .034, dict(layer=.92, leave=.7)),
+        (178, 362, -.012, .090, dict(layer=1.02, leave=.52)), (143, 577, .020, .094, dict(layer=1.0, leave=.56)),
+        (214, 760, .014, .082, dict(layer=.98, leave=.62)), (300, 208, .026, .080, dict(layer=1.03, leave=.42)),
+        (1230, 375, -.012, .090, dict(layer=1.02, leave=.52)), (1264, 585, .020, .094, dict(layer=1.0, leave=.56)),
+        (1200, 760, .014, .082, dict(layer=.98, leave=.62)), (1132, 255, .026, .080, dict(layer=1.03, leave=.42)),
+        (330, 892, .040, .070, dict(layer=.96, leave=.68)), (1085, 892, .040, .070, dict(layer=.96, leave=.68)),
+        (430, 985, .052, .060, dict(layer=.93, leave=.7)), (985, 990, .052, .060, dict(layer=.93, leave=.7)),
+        (520, 1050, .062, .054, dict(layer=.92, leave=.7)), (890, 1062, .064, .054, dict(layer=.92, leave=.7)),
     ]
     for x, y, d, w, o in S:
-        lock(back, s(x, y, d), w, **{**dict(flick=.16 if y < 900 else .08), **o})
+        lock(back, s(x, y, d), w, **{**dict(flick=.14 if y < 900 else .06, thick=.20), **o})
     # temples and sideburns, so the scalp never shows from the side
     for m in (-1, 1):
-        for x, y, z, w, lay in ((.080, -.058, 1.372, .040, .97), (.0855, -.040, 1.346, .042, .96), (.0830, -.026, 1.322, .036, .94), (.0905, -.010, 1.350, .044, .97)):
-            lock(back, (m * x, y, z), w, layer=lay, leave=.6, bow=-.006 * m)
+        for x, y, z, w, lay in ((.080, -.058, 1.366, .050, .97), (.0870, -.034, 1.330, .058, .985), (.0905, -.008, 1.346, .056, .96)):
+            lock(back, (m * x, y, z), w, layer=lay, leave=.6, bow=-.006 * m, thick=.22)
     # crown tufts
-    for x, y, d, w, rt in ((462, 86, .010, .046, (.030, .020, .085)), (650, 66, .000, .036, (.034, .006, .085)),
-                           (992, 156, .004, .038, (-.010, .010, .085)), (920, 122, .040, .034, (-.004, .0, .085)),
-                           (560, 110, .070, .042, (.026, -.010, .085))):
-        lock(back, s(x, y, d), w, root=rt, layer=.97, leave=.08, thick=.36, shape=.28, start=.75)
-    # crown spikes seen from behind and from the side
-    for tip, w in (((.0, .146, 1.446), .056), ((.056, .128, 1.462), .052), ((-.058, .130, 1.456), .052), ((.026, .108, 1.500), .046), ((-.034, .104, 1.498), .046)):
-        lock(back, tip, w, layer=1.0, leave=.40, flick=.12)
-    # back of the head: overlapping layers, longest at the nape
+    for x, y, d, w, rt in ((462, 86, .010, .054, (.030, .020, .085)), (650, 66, .000, .040, (.034, .006, .085)),
+                           (992, 156, .004, .046, (-.010, .010, .085)), (920, 122, .044, .040, (-.004, .0, .085))):
+        lock(back, s(x, y, d), w, root=rt, layer=.97, leave=.10, thick=.24, shape=.30, start=.75)
+    # crown clumps seen from behind and from the side
+    for tip, w in (((.0, .150, 1.440), .092), ((.066, .128, 1.456), .084), ((-.066, .130, 1.452), .084)):
+        lock(back, tip, w, layer=1.03, leave=.46, flick=.10, thick=.18)
+    # back of the head: three overlapping tiers of broad locks, longest at the nape
     rng = random.Random(11)
-    for z, out, count, width, lay, span in ((1.252, .074, 8, .052, .92, 112), (1.282, .096, 9, .054, .94, 140),
-                                            (1.322, .118, 9, .054, .97, 158), (1.372, .137, 8, .062, 1.0, 164),
-                                            (1.420, .140, 6, .064, 1.02, 150)):
+    for z, out, count, width, lay, span in ((1.250, .074, 5, .076, .92, 100), (1.296, .106, 6, .088, .95, 146), (1.362, .134, 6, .098, .99, 160)):
         for i in range(count):
-            a = math.radians(-span / 2 + span * (i + rng.uniform(-.15, .15)) / (count - 1))
-            zz = z + rng.uniform(-.008, .008) + 0.012 * abs(math.sin(a)) ** 2
+            a = math.radians(-span / 2 + span * (i + rng.uniform(-.12, .12)) / (count - 1))
+            zz = z + rng.uniform(-.010, .010) + 0.012 * abs(math.sin(a)) ** 2
             r = out * rng.uniform(.95, 1.05)
             tip = (r * 0.90 * math.sin(a), C.y + r * math.cos(a), zz)
-            lock(back, tip, width * rng.uniform(.92, 1.08), layer=lay, leave=.62, bow=rng.uniform(-.006, .006), flick=.06, power=1.9)
+            lock(back, tip, width * rng.uniform(.92, 1.08), layer=lay, leave=.62, bow=rng.uniform(-.006, .006), flick=.06, power=1.9, thick=.18)
 
 
 def hair_normal(co, n):
     d = co - C
     e = Vector((d.x / SKULL[0] ** 2, d.y / SKULL[1] ** 2, d.z / SKULL[2] ** 2)).normalized()
-    return n * 0.55 + e * 0.50
+    return n * 0.22 + e * 0.80      # shade the head of hair as one volume, not lock by lock
 
 
 def face_normal(co, n):
@@ -604,6 +596,11 @@ def bake_fringe(parts, path, size=512):
 
 
 # ---------------------------------------------------------------- assembly
+SKIN_LINE = (112, 62, 52)      # each outline is a dark version of its own material, not black
+LINES = {"face": SKIN_LINE, "neck": SKIN_LINE, "arm": SKIN_LINE, "hair": (78, 70, 90), "shirt": (98, 80, 72), "sleeve": (98, 80, 72),
+         "vest": (54, 40, 40), "leg": (46, 40, 46), "band": (98, 94, 112), "boot": (46, 30, 28), "sole": (36, 28, 28), "lace": (46, 30, 28)}
+
+
 def build():
     P = mw.Part
     parts = {k: P() for k in ("head", "neck", "ear", "ear_in", "bangs", "back", "cap", "shirt", "vest", "collar", "sleeve", "cuff",
@@ -613,15 +610,15 @@ def build():
     bake_fringe(parts, os.path.join(mw.TEX, "T_Eren_Face_M.png"))
     skin_c, skin_s = (252, 223, 206), (204, 159, 142)
     M = {
-        "face": mw.toon("M_Eren_Skin", skin_c, skin_s, "T_Eren_Face_D.png", "T_Eren_Face_M.png", threshold=.30),
-        "neck": mw.toon("M_Eren_SkinNeck", skin_c, skin_s, mask="T_Eren_Neck_M.png", threshold=.30),
-        "arm": mw.toon("M_Eren_SkinArm", skin_c, skin_s, mask="T_Eren_Arm_M.png", threshold=.30),
+        "face": mw.toon("M_Eren_Skin", skin_c, skin_s, "T_Eren_Face_D.png", "T_Eren_Face_M.png", threshold=.30, soft=.03, glow=(255, 206, 186)),
+        "neck": mw.toon("M_Eren_SkinNeck", skin_c, skin_s, mask="T_Eren_Neck_M.png", threshold=.30, soft=.03, glow=(255, 206, 186)),
+        "arm": mw.toon("M_Eren_SkinArm", skin_c, skin_s, mask="T_Eren_Arm_M.png", threshold=.30, soft=.03, glow=(255, 206, 186)),
         "ear_in": mw.toon("M_Eren_SkinInner", (214, 168, 150), (190, 140, 124)),
-        "hair": mw.toon("M_Eren_Hair", (220, 216, 223), (156, 149, 158), "T_Eren_Hair_D.png", "T_Eren_Hair_M.png", band="T_Eren_HairBand_M.png", threshold=.33),
-        "shirt": mw.toon("M_Eren_Shirt", (241, 232, 219), (186, 175, 167), "T_Eren_Shirt_D.png", "T_Eren_Shirt_M.png"),
-        "sleeve": mw.toon("M_Eren_Sleeve", (241, 232, 219), (186, 175, 167), "T_Eren_Sleeve_D.png", "T_Eren_Sleeve_M.png"),
-        "vest": mw.toon("M_Eren_Vest", (143, 125, 117), (103, 88, 83), "T_Eren_Vest_D.png", "T_Eren_Vest_M.png"),
-        "leg": mw.toon("M_Eren_Trousers", (138, 131, 129), (98, 92, 92), "T_Eren_Leg_D.png", "T_Eren_Leg_M.png"),
+        "hair": mw.toon("M_Eren_Hair", (220, 216, 223), (156, 149, 158), "T_Eren_Hair_D.png", "T_Eren_Hair_M.png", band="T_Eren_HairBand_M.png", threshold=.20, deep=(134, 125, 139)),
+        "shirt": mw.toon("M_Eren_Shirt", (241, 232, 219), (186, 175, 167), "T_Eren_Shirt_D.png", "T_Eren_Shirt_M.png", deep=(164, 152, 149)),
+        "sleeve": mw.toon("M_Eren_Sleeve", (241, 232, 219), (186, 175, 167), "T_Eren_Sleeve_D.png", "T_Eren_Sleeve_M.png", deep=(164, 152, 149)),
+        "vest": mw.toon("M_Eren_Vest", (143, 125, 117), (103, 88, 83), "T_Eren_Vest_D.png", "T_Eren_Vest_M.png", deep=(78, 64, 63)),
+        "leg": mw.toon("M_Eren_Trousers", (138, 131, 129), (98, 92, 92), "T_Eren_Leg_D.png", "T_Eren_Leg_M.png", deep=(74, 68, 73)),
         "band": mw.toon("M_Eren_Bandage", (248, 248, 250), (196, 196, 206), "T_Eren_Bandage_D.png", "T_Eren_Bandage_M.png"),
         "sock": mw.toon("M_Eren_Sock", (170, 168, 168), (124, 120, 125), mask="T_Eren_Sock_M.png"),
         "boot": mw.toon("M_Eren_Boot", (122, 95, 83), (82, 65, 58)),
@@ -646,8 +643,8 @@ def build():
         ("Trousers", "leg", "leg", dict(thickness=.003)), ("Socks", "sock", "sock", {}),
         ("Boots", "boot", "boot", dict(thickness=.003)), ("Tongues", "tongue", "boot", dict(thickness=.002, outline=.0014)),
         ("Soles", "sole", "sole", {}), ("Laces", "lace", "lace", dict(outline=.0007))]
-    obs = [parts[p].build("SM_Eren_" + n, M[m], **kw) for n, p, m, kw in spec]
-    obs.append(hand.build("SM_Eren_Hands", M["face"], outline=.0015))
+    obs = [parts[p].build("SM_Eren_" + n, M[m], line=LINES.get(m), **kw) for n, p, m, kw in spec]
+    obs.append(hand.build("SM_Eren_Hands", M["face"], outline=.0015, line=LINES["face"]))
     root = bpy.data.objects.new("Eren", None)
     bpy.context.scene.collection.objects.link(root)
     for o in obs:

@@ -157,11 +157,13 @@ def image(name, data=False):
 
 
 def toon(name, base=None, shade=(128, 128, 128), tex=None, mask=None, band=None, gloss=0.0, threshold=0.36,
-         ambient=None, light=None, soft=0.015, cast=False):
+         ambient=None, light=None, soft=0.015, cast=False, deep=None, glow=None):
     """Two-step cel material. shade is the drawn shadow colour of the lit base, not a multiplier.
 
     Characters shade from N.L and painted masks only (cast=False), which keeps shadow edges as clean as a
     drawing. Scenery passes cast=True and takes real lights and shadows.
+    deep adds a third, darker tone where the surface turns far from the key. glow tints a thin band along the
+    edge of the shadow, the warm line that skin gets in illustration.
     """
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -229,7 +231,19 @@ def toon(name, base=None, shade=(128, 128, 128), tex=None, mask=None, band=None,
         dark = mix(1.0, col, (*ratio, 1), "MULTIPLY")
     else:
         col, dark = (*srgb(base), 1), (*srgb(shade), 1)
+    def ramp(edge, width):
+        r = N("ShaderNodeMapRange")
+        r.interpolation_type = "SMOOTHSTEP"
+        L(val, r.inputs[0])
+        r.inputs[1].default_value, r.inputs[2].default_value = edge - width, edge + width
+        return r.outputs[0]
+    if deep:
+        ratio = tuple(d / s for d, s in zip(srgb(deep), srgb(shade)))
+        dark = mix(ramp(threshold - 0.42, 0.03), mix(1.0, dark, (*ratio, 1), "MULTIPLY"), dark)
     c = mix(lit, dark, col)
+    if glow:
+        near = math_("SUBTRACT", ramp(threshold - 0.035, 0.03), lit)
+        c = mix(math_("MULTIPLY", near, 0.8), c, mix(1.0, col, (*srgb(glow), 1), "MULTIPLY"))
     if band:
         uv = N("ShaderNodeUVMap")
         uv.uv_map = "UV2"
