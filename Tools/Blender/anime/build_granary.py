@@ -266,16 +266,16 @@ def nametag(M):
     ring = [(x + g.uniform(-.0008, .0008), z + g.uniform(-.0008, .0008)) for x, z in ring]
     p = mw.Part()
     p.grid([[(x * k, y, .055 + (z - .055) * k) for x, z in ring] for y, k in ((-.005, .95), (-.0035, 1), (.0035, 1), (.005, .95))],
-           cap0=True, cap1=True, uv_fn=lambda q: (.06 + (q[0] + .036) * .9, .2 + q[2] * 1.1))
+           cap0=True, cap1=True, flip=True, uv_fn=lambda q: (.06 + (q[0] + .036) * .9, .2 + q[2] * 1.1))
     p.build("slip", M["Tag"], outline=0).data.shade_flat()
     c = mw.Part()
-    mw.tube(c, [(0, -.0065, .098), (.004, -.007, .106), (.010, 0, .128), (.006, .003, .150), (-.006, .003, .150), (-.010, 0, .128), (-.004, .007, .106), (0, .0065, .098)], [(.0022, .0022)] * 8, 6, front=(1, .01, 0))
+    mw.tube(c, [(0, -.0065, .098), (.004, -.007, .106), (.010, 0, .128), (.006, .003, .150), (-.006, .003, .150), (-.010, 0, .128), (-.004, .007, .106), (0, .0065, .098)], [(.0022, .0022)] * 8, 6, front=(0, -1, .01))
     c.build("cord", M["Cord"], outline=0)
     rows = []                                           # inked border, so the slip reads as a written label
     for k in (.80, .765):
         rows.append([(x * k, -.0053, .050 + (z - .055) * k) for x, z in ring])
     b = mw.Part()
-    b.grid(rows, flip=True)
+    b.grid(rows)
     b.build("ink", M["InkBrown"], outline=0)
 
 

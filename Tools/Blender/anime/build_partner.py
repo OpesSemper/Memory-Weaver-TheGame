@@ -436,7 +436,8 @@ def body(kind):
     for p, name in ((shoe, "boot"), (sole, "sole")):
         c0 = len(fixed.v)
         fixed.v += [((x - be.FOOT_X) * 1.12 * k + .1045, (y - .012) * 1.10 + .014, z * 1.06) for x, y, z in p.v]
-        fixed.f += [tuple(i + c0 for i in f) for f in p.f]
+        # Eren's shoe is a shell made to be thickened, so its faces point inward until turned
+        fixed.f += [tuple(i + c0 for i in (f[::-1] if name == "boot" else f)) for f in p.f]
         fixed.uv += [[F(name)(None)] * len(f) for f in p.f]
         mark(fixed, c0, FOOT)
     mirror_from(fixed, b0, v0)

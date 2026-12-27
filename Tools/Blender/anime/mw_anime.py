@@ -335,22 +335,19 @@ def tube(part, pts, r, sides=8, front=(0, -1, 0), vs=None, cap=True, mod=None):
     """Tube along pts. r is a list of (r_side, r_front). u 0 faces front, u 0.25 faces +X."""
     rows = []
     pts = [Vector(p) for p in pts]
+    along = [(pts[min(j + 1, len(pts) - 1)] - pts[max(j - 1, 0)]).normalized() for j in range(len(pts))]
+    sides_ = [d.cross(Vector(front)).normalized() for d in along]
+    mirror = sum(s.x for s in sides_) < 0      # one choice for the whole tube: a change halfway would turn it inside out
     for j, p in enumerate(pts):
-        d = (pts[min(j + 1, len(pts) - 1)] - pts[max(j - 1, 0)]).normalized()
-        side = d.cross(Vector(front)).normalized()
-        if side.x < 0:
-            side = -side
-        fr = side.cross(d).normalized()
-        if fr.dot(Vector(front)) < 0:
-            fr = -fr
+        side = -sides_[j] if mirror else sides_[j]
+        fr = along[j].cross(side) if mirror else side.cross(along[j])
         ring = []
         for i in range(sides):
             a = 2 * math.pi * i / sides
             k = mod(a / (2 * math.pi), j / (len(pts) - 1)) if mod else 1.0
             ring.append(p + fr * math.cos(a) * r[j][1] * k + side * math.sin(a) * r[j][0] * k)
         rows.append(ring)
-    down = (pts[-1] - pts[0]).z < 0
-    part.grid(rows, vs=vs, cap0=cap, cap1=cap, flip=down)
+    part.grid(rows, vs=vs, cap0=cap, cap1=cap, flip=mirror)
 
 
 def scene(res, engine="BLENDER_EEVEE", samples=32, ambient=0.0):

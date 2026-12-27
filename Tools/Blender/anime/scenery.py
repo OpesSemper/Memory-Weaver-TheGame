@@ -112,7 +112,7 @@ def beam(name, a, b, w, h, mat, up=(0, 0, 1), wobble=.006, step=.22):
         rows.append([a.lerp(b, j / n) + s * (x * k + rnd.uniform(-wobble, wobble)) + t * (y * k + rnd.uniform(-wobble, wobble)) for x, y in sec])
     p = mw.Part()
     off = rnd.random()
-    p.grid(rows, cap0=True, cap1=True, uv_fn=None, vs=[off + j / n * (b - a).length / 2.2 for j in range(n + 1)])
+    p.grid(rows, cap0=True, cap1=True, flip=True, uv_fn=None, vs=[off + j / n * (b - a).length / 2.2 for j in range(n + 1)])
     ob = p.build(name, mat, outline=0)
     ob.data.shade_flat()
     return ob
