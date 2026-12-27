@@ -282,8 +282,15 @@ def face_normal(co, n):
     e = Vector((d.x * 1.0, d.y * 1.35, d.z * 0.55)).normalized()
     if co.y >= 0.03:
         return n
-    k = 0.80 * (1 - mw.smooth((-n.z - 0.50) / 0.25))      # the underside of the jaw keeps its own normal and stays in shade
-    return n * (1 - k) + e * k
+    # below the jaw line every normal turns steadily down, so the shade is one even band along the bone
+    line = [(p[1], p[2]) for p in JAW[1]]
+    z = line[0][1]
+    for (y0, z0), (y1, z1) in zip(line, line[1:]):
+        if co.y >= y0:
+            z = z0 + (z1 - z0) * min(1.0, (co.y - y0) / (y1 - y0))
+    k = 1 - mw.smooth((co.z - z) / 0.013)
+    face = (n * 0.06 + e * 0.94).normalized()
+    return (face * (1 - k) + Vector((0, 0.35, -0.94)) * k).normalized()
 
 
 # ---------------------------------------------------------------- clothes
