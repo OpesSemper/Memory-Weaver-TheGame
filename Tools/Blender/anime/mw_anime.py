@@ -157,13 +157,15 @@ def image(name, data=False):
 
 
 def toon(name, base=None, shade=(128, 128, 128), tex=None, mask=None, band=None, gloss=0.0, threshold=0.36,
-         ambient=None, light=None, soft=0.015, cast=False, deep=None, glow=None):
+         ambient=None, light=None, soft=0.015, cast=False, deep=None, glow=None,
+         soften=0.0, falloff=None):
     """Two-step cel material. shade is the drawn shadow colour of the lit base, not a multiplier.
 
     Characters shade from N.L and painted masks only (cast=False), which keeps shadow edges as clean as a
     drawing. Scenery passes cast=True and takes real lights and shadows.
     deep adds a third, darker tone where the surface turns far from the key. glow tints a thin band along the
-    edge of the shadow, the warm line that skin gets in illustration.
+    edge of the shadow, the warm line that skin gets in illustration. soften (0..1) weakens the shadow, for faces.
+    falloff multiplies the lit colour gradually toward the shadow edge, so large lit areas are not one flat tone.
     """
     m = bpy.data.materials.new(name)
     m.use_nodes = True
@@ -240,6 +242,10 @@ def toon(name, base=None, shade=(128, 128, 128), tex=None, mask=None, band=None,
     if deep:
         ratio = tuple(d / s for d, s in zip(srgb(deep), srgb(shade)))
         dark = mix(ramp(threshold - 0.42, 0.03), mix(1.0, dark, (*ratio, 1), "MULTIPLY"), dark)
+    if falloff:
+        col = mix(ramp(threshold + 0.30, 0.30), mix(1.0, col, (*srgb(falloff), 1), "MULTIPLY"), col)
+    if soften:
+        dark = mix(soften, dark, col)
     c = mix(lit, dark, col)
     if glow:
         near = math_("SUBTRACT", ramp(threshold - 0.035, 0.03), lit)
@@ -253,7 +259,7 @@ def toon(name, base=None, shade=(128, 128, 128), tex=None, mask=None, band=None,
         c = mix(math_("MULTIPLY", t.outputs[0], lit), c, (1, 1, 1, 1))
     amb = N("ShaderNodeRGB"); amb.label = "ShadeTint"; amb.outputs[0].default_value = (*(ambient or (1, 1, 1)), 1)
     key = N("ShaderNodeRGB"); key.label = "LightTint"; key.outputs[0].default_value = (*(light or (1, 1, 1)), 1)
-    c = mix(1.0, c, mix(lit, amb.outputs[0], key.outputs[0]), "MULTIPLY")
+    c = mix(1.0, c, mix(lit, mix(soften, amb.outputs[0], key.outputs[0]), key.outputs[0]), "MULTIPLY")
     if not cast:
         # rim: a thin band on edges that face the back light
         lw = N("ShaderNodeLayerWeight")
@@ -266,6 +272,21 @@ def toon(name, base=None, shade=(128, 128, 128), tex=None, mask=None, band=None,
     L(c, em.inputs[0])
     L(em.outputs[0], out.inputs[0])
     return m
+
+
+def bloom(threshold=1.0, strength=.35, size=.5):
+    """Glow around bright pixels, the same job as the Bloom override in a URP volume."""
+    sc = bpy.context.scene
+    g = bpy.data.node_groups.new("Bloom", "CompositorNodeTree")
+    g.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+    rl, gl, out = g.nodes.new("CompositorNodeRLayers"), g.nodes.new("CompositorNodeGlare"), g.nodes.new("NodeGroupOutput")
+    gl.inputs["Type"].default_value = "Bloom"
+    for k, v in (("Threshold", threshold), ("Strength", strength), ("Size", size)):
+        gl.inputs[k].default_value = v
+    g.links.new(rl.outputs["Image"], gl.inputs["Image"])
+    g.links.new(gl.outputs["Image"], out.inputs[0])
+    sc.compositing_node_group = g
+    sc.render.use_compositing = True
 
 
 def light_characters(light=None, shade=None, key=None, rim=None, rim_dir=None):

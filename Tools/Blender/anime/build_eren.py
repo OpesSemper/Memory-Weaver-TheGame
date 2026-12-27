@@ -610,15 +610,16 @@ def build():
     bake_fringe(parts, os.path.join(mw.TEX, "T_Eren_Face_M.png"))
     skin_c, skin_s = (252, 223, 206), (204, 159, 142)
     M = {
-        "face": mw.toon("M_Eren_Skin", skin_c, skin_s, "T_Eren_Face_D.png", "T_Eren_Face_M.png", threshold=.30, soft=.03, glow=(255, 206, 186)),
+        "face": mw.toon("M_Eren_Skin", skin_c, skin_s, "T_Eren_Face_D.png", "T_Eren_Face_M.png", threshold=.30, soft=.03, glow=(255, 206, 186), soften=.42),
+        "hand": mw.toon("M_Eren_SkinHand", skin_c, skin_s, threshold=.30, soft=.03, glow=(255, 206, 186)),
         "neck": mw.toon("M_Eren_SkinNeck", skin_c, skin_s, mask="T_Eren_Neck_M.png", threshold=.30, soft=.03, glow=(255, 206, 186)),
         "arm": mw.toon("M_Eren_SkinArm", skin_c, skin_s, mask="T_Eren_Arm_M.png", threshold=.30, soft=.03, glow=(255, 206, 186)),
         "ear_in": mw.toon("M_Eren_SkinInner", (214, 168, 150), (190, 140, 124)),
-        "hair": mw.toon("M_Eren_Hair", (220, 216, 223), (156, 149, 158), "T_Eren_Hair_D.png", "T_Eren_Hair_M.png", band="T_Eren_HairBand_M.png", threshold=.20, deep=(134, 125, 139)),
-        "shirt": mw.toon("M_Eren_Shirt", (241, 232, 219), (186, 175, 167), "T_Eren_Shirt_D.png", "T_Eren_Shirt_M.png", deep=(164, 152, 149)),
-        "sleeve": mw.toon("M_Eren_Sleeve", (241, 232, 219), (186, 175, 167), "T_Eren_Sleeve_D.png", "T_Eren_Sleeve_M.png", deep=(164, 152, 149)),
-        "vest": mw.toon("M_Eren_Vest", (143, 125, 117), (103, 88, 83), "T_Eren_Vest_D.png", "T_Eren_Vest_M.png", deep=(78, 64, 63)),
-        "leg": mw.toon("M_Eren_Trousers", (138, 131, 129), (98, 92, 92), "T_Eren_Leg_D.png", "T_Eren_Leg_M.png", deep=(74, 68, 73)),
+        "hair": mw.toon("M_Eren_Hair", (220, 216, 223), (156, 149, 158), "T_Eren_Hair_D.png", "T_Eren_Hair_M.png", band="T_Eren_HairBand_M.png", threshold=.20, deep=(134, 125, 139), falloff=(238, 237, 244)),
+        "shirt": mw.toon("M_Eren_Shirt", (241, 232, 219), (186, 175, 167), "T_Eren_Shirt_D.png", "T_Eren_Shirt_M.png", deep=(164, 152, 149), falloff=(232, 226, 232)),
+        "sleeve": mw.toon("M_Eren_Sleeve", (241, 232, 219), (186, 175, 167), "T_Eren_Sleeve_D.png", "T_Eren_Sleeve_M.png", deep=(164, 152, 149), falloff=(232, 226, 232)),
+        "vest": mw.toon("M_Eren_Vest", (143, 125, 117), (103, 88, 83), "T_Eren_Vest_D.png", "T_Eren_Vest_M.png", deep=(78, 64, 63), falloff=(232, 226, 232)),
+        "leg": mw.toon("M_Eren_Trousers", (138, 131, 129), (98, 92, 92), "T_Eren_Leg_D.png", "T_Eren_Leg_M.png", deep=(74, 68, 73), falloff=(232, 226, 232)),
         "band": mw.toon("M_Eren_Bandage", (248, 248, 250), (196, 196, 206), "T_Eren_Bandage_D.png", "T_Eren_Bandage_M.png"),
         "sock": mw.toon("M_Eren_Sock", (170, 168, 168), (124, 120, 125), mask="T_Eren_Sock_M.png"),
         "boot": mw.toon("M_Eren_Boot", (122, 95, 83), (82, 65, 58)),
@@ -644,7 +645,7 @@ def build():
         ("Boots", "boot", "boot", dict(thickness=.003)), ("Tongues", "tongue", "boot", dict(thickness=.002, outline=.0014)),
         ("Soles", "sole", "sole", {}), ("Laces", "lace", "lace", dict(outline=.0007))]
     obs = [parts[p].build("SM_Eren_" + n, M[m], line=LINES.get(m), **kw) for n, p, m, kw in spec]
-    obs.append(hand.build("SM_Eren_Hands", M["face"], outline=.0015, line=LINES["face"]))
+    obs.append(hand.build("SM_Eren_Hands", M["hand"], outline=.0015, line=LINES["face"]))
     root = bpy.data.objects.new("Eren", None)
     bpy.context.scene.collection.objects.link(root)
     for o in obs:

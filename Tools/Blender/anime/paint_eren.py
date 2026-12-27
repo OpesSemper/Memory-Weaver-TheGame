@@ -96,10 +96,11 @@ def face():
         s.fill(f((822, 735), (823, 765), (834, 790), (852, 806), (875, 810), (900, 807), (918, 790), (927, 765),
                  (929, 735), (925, 700), (826, 712)), (38, 38, 46))
         s.fill(f((829, 735), (831, 765), (841, 788), (856, 801), (876, 804), (895, 801), (910, 787), (918, 765),
-                 (920, 735), (916, 700), (832, 710)), (118, 120, 134))
+                 (920, 735), (916, 700), (832, 710)), (96, 101, 122))
+        s.fill(f((830, 744), (834, 772), (846, 791), (876, 802), (906, 790), (917, 770), (919, 744), (876, 750)), (144, 152, 174), blur=7)
         s.fill(f((830, 758), (846, 764), (854, 776), (875, 786), (896, 776), (904, 764), (918, 756), (912, 784),
-                 (896, 800), (876, 804), (856, 801), (840, 787)), (206, 207, 216))
-        s.fill(f((852, 794), (875, 788), (898, 794), (876, 804)), (240, 241, 246))
+                 (896, 800), (876, 804), (856, 801), (840, 787)), (208, 217, 234), blur=3)
+        s.fill(f((852, 794), (875, 788), (898, 794), (876, 804)), (246, 250, 255))
         s.stroke(f((853, 748), (856, 766), (876, 778), (896, 766), (899, 746)), 2.2, (92, 94, 108), (0.2, 0.2))
         s.fill(oval(152 * side, 753, 9, 14), (26, 27, 36))
         # upper lash with the outer wing, inner lash, lower lash
@@ -125,7 +126,7 @@ def face():
     # highlights sit on the same side in both eyes
     for cx in (557, 873):
         d = (cx - 715) * 0.95
-        s.fill(oval(d - 33, 753, 13, 11), (255, 255, 255))
+        s.fill(oval(d - 31, 745, 16, 15), (255, 255, 255))
         s.fill(oval(d, 737, 6, 8), (255, 255, 255))
         s.fill([(d + 30, 768), (d + 35, 760), (d + 41, 772), (d + 34, 779), (d + 30, 768)], (228, 229, 236))
     s.fill([(-8, 855), (0, 846), (5, 854), (0, 864), (-8, 855)], (255, 241, 230), blur=0.6)
@@ -208,26 +209,33 @@ def hair():
     """u across the lock, v along it (0 root, 1 tip). The highlight sits at a fixed height in the mesh UV2."""
     rng = random.Random(4)
     s = cloth("Hair", HAIR, (1024, 1024)); s.base = HAIR
+    # roots are lighter and tips cooler, so each clump reads as a painted gradient
+    for y in range(s.d.size[1]):
+        v = 1 - y / s.d.size[1]
+        k = max(0.0, min(1.0, (v - .30) / .65))
+        ImageDraw.Draw(s.d).line([(0, y), (s.d.size[0], y)], fill=tuple(int(a + (b - a) * k) for a, b in zip((228, 225, 230), (205, 203, 217))))
     # the outer face of a lock spans u 0..0.6; the far edge carries a drawn shadow
     for u, a, b in ((.17, .20, .80), (.30, .45, .95), (.40, .12, .70)):
         s.stroke([(u, a), (u + .015, (a + b) / 2), (.3 + (u - .3) * .4, b)], 5, (150, 143, 154), (0.5, 0.4))
     s.fill([(.60, .30), (.53, .45), (.47, .70), (.38, 1.0), (.60, 1.0)], (0, 0, 0), smooth=False, target="m")
     s.fill([(.62, 0), (.98, 0), (.98, 1), (.62, 1)], (0, 0, 0), smooth=False, target="m")
     s.save("Hair")
-    # highlight: clusters of tapered shards. u wraps around the head, v is height above the ring's centre line
+    # highlight: a broad ring cut into strands, thick in the middle of each cluster. u wraps around the head
     w = Image.new("L", (4096, 512), 0)
     d = ImageDraw.Draw(w)
     x = 30
     while x < 3950:
-        span = rng.randint(120, 300)
-        mid = 256 + rng.randint(-14, 14)
-        d.polygon([(x, mid + 4), (x + span * .2, mid - 9), (x + span * .55, mid - 6), (x + span * .8, mid - 13), (x + span, mid - 2),
-                   (x + span * .7, mid + 9), (x + span * .4, mid + 6), (x + span * .15, mid + 12)], fill=255)
-        for _ in range(rng.randint(2, 4)):
-            fx, fw = x + span * rng.uniform(.12, .88), rng.randint(7, 15)
-            up, down = rng.choice(((rng.randint(20, 70), rng.randint(8, 40)), (rng.randint(8, 24), rng.randint(40, 150))))
-            d.polygon([(fx - fw, mid), (fx, mid - up), (fx + fw, mid), (fx + 3, mid + down)], fill=255)
-        x += span + rng.randint(40, 190)
+        span, mid = rng.randint(200, 420), 256 + rng.randint(-10, 10)
+        end = x + span
+        x0 = x
+        while x < end:
+            sw = rng.randint(14, 40)
+            env = math.sin(math.pi * min(1, (x + sw / 2 - x0) / span)) ** .6
+            up, down = env * rng.uniform(22, 40), env * rng.uniform(26, 84)
+            d.polygon([(x, mid - up * .8), (x + sw / 2, mid - up), (x + sw, mid - up * .8), (x + sw * .80, mid + down * .5),
+                       (x + sw / 2, mid + down), (x + sw * .20, mid + down * .5)], fill=255)
+            x += sw - 1
+        x = end + rng.randint(30, 110)
     w.filter(ImageFilter.GaussianBlur(1.2)).save(os.path.join(OUT, "T_Eren_HairBand_M.png"))
 
 
