@@ -10,7 +10,7 @@ import numpy as np
 # One swatch per fixed colour, in a row. build_partner.py looks them up by position in this dict.
 FIXED = {"white": (246, 246, 250), "lash": (44, 34, 42), "lip": (150, 84, 80), "glint": (255, 255, 255), "trousers": (74, 70, 80),
          "boot": (92, 66, 52), "bootcuff": (122, 90, 68), "sole": (46, 38, 38), "leather": (104, 72, 52), "brass": (206, 164, 92),
-         "steel": (206, 212, 224), "grip": (62, 46, 44), "scabbard": (58, 50, 58), "shirt": (238, 232, 224), "eyeshade": (196, 198, 214)}
+         "steel": (206, 212, 224), "grip": (62, 46, 44), "scabbard": (58, 50, 58), "shirt": (238, 232, 224), "eyeshade": (196, 198, 214), "linen": (204, 186, 158)}
 SKIN = {"skin": (255, 255, 255), "inner": (222, 186, 178), "nose": (226, 190, 178)}
 
 

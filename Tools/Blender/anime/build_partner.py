@@ -22,10 +22,11 @@ from paint_partner import FIXED, SKIN  # noqa: E402
 UP = 0.215              # from Eren's head height to the partner's
 NOSE_Z, LONG = 1.309, 1.13   # an adult's lower face is longer, so everything below the nose is stretched
 
-GIRTH = {"A": 1.0, "B": 1.13}
-SHOULDER = {"A": Vector((.146, .016, 1.375)), "B": Vector((.160, .016, 1.375))}
-ELBOW = {"A": Vector((.204, .022, 1.110)), "B": Vector((.218, .022, 1.110))}
-WRIST = {"A": Vector((.248, -.004, .866)), "B": Vector((.262, -.004, .866))}
+# bodies A and B belong to the player's character, V is the heavier villager
+GIRTH = {"A": 1.0, "B": 1.13, "V": 1.24}
+SHOULDER = {"A": Vector((.146, .016, 1.375)), "B": Vector((.160, .016, 1.375)), "V": Vector((.174, .016, 1.375))}
+ELBOW = {"A": Vector((.204, .022, 1.110)), "B": Vector((.218, .022, 1.110)), "V": Vector((.238, .022, 1.110))}
+WRIST = {"A": Vector((.248, -.004, .866)), "B": Vector((.262, -.004, .866)), "V": Vector((.282, -.004, .866))}
 SLEEVE, LEG, RIGID, FOOT, HAND = 1, 2, 3, 4, 5      # zones for the rig
 
 
@@ -65,6 +66,8 @@ FACES = {
                iris=(.0105, .0140), brow=(.0205, .0262, .0232), brow_h=.0042, mouth=(.0125, .0004), jaw=1.0),
     "02": dict(w=.0450, x=.0405, z=1.3460, top=(-.0010, .0108, .0150, .0122, .0016), bottom=(-.0030, -.0116, -.0136, -.0102, -.0010),
                iris=(.0120, .0168), brow=(.0262, .0290, .0232), brow_h=.0032, mouth=(.0115, -.0016), jaw=1.035),
+    "V": dict(w=.0400, x=.0400, z=1.3460, top=(-.0010, .0070, .0096, .0072, -.0014), bottom=(-.0030, -.0082, -.0092, -.0070, -.0020),
+              iris=(.0088, .0112), brow=(.0215, .0238, .0180), brow_h=.0062, mouth=(.0135, .0006), jaw=1.07),
 }
 
 
@@ -275,8 +278,8 @@ TOP, HEM, WAIST = 1.450, .600, 1.050
 NU, NZ = 44, 30          # grid of the coat
 
 
-def coat(kind, u, z, grow=0.0):
-    """A point on the coat. u runs from the front opening round the back to the opening again."""
+def coat(kind, u, z, grow=0.0, closed=False):
+    """A point on the coat. u runs from the front opening round the back to the opening again. closed ignores the opening."""
     i = max((j for j in range(len(TORSO) - 1) if TORSO[j][0] <= z), default=0)
     f = (z - TORSO[i][0]) / (TORSO[i + 1][0] - TORSO[i][0])
     rx, ry, cy, e = mw.spline([r[1:] for r in TORSO], (i + f) / (len(TORSO) - 1))
@@ -284,11 +287,11 @@ def coat(kind, u, z, grow=0.0):
     neck = mw.smooth((z - 1.39) / .05)                 # both bodies share the neckline
     rx, ry = rx * (g + (1 - g) * neck), ry * (1 + (g - 1) * .7 * (1 - neck))
     low = mw.smooth((WAIST - .02 - z) / (WAIST - HEM))
-    a0 = .42 * low
+    a0 = 0 if closed else .42 * low
     a = a0 + (2 * math.pi - 2 * a0) * u
     k = 1 + .030 * low * math.sin(7 * a + 1.2) + .020 * low * math.sin(12 * a)
     s, c = math.sin(a), math.cos(a)
-    lift = .055 * low * max(0, math.cos(a)) ** 2       # the front corners rise a little
+    lift = 0 if closed else .055 * low * max(0, math.cos(a)) ** 2       # the front corners rise a little
     return Vector((((rx + grow) * k) * math.copysign(abs(s) ** (2 / e), s), cy - ((ry + grow) * k) * math.copysign(abs(c) ** (2 / e), c), z + lift))
 
 
@@ -313,8 +316,54 @@ def arm_axis(kind):
     return SHOULDER[kind], ELBOW[kind], WRIST[kind]
 
 
+def beard():
+    """Short full beard: the lower face lifted off the skin, plus a moustache."""
+    skin, out = mw.Part(), mw.Part()
+    be.head(skin)
+    skin.v = [(x * (1 + (FACES["V"]["jaw"] - 1) * mw.smooth((1.32 - z) / .04)), y, z) for x, y, z in skin.v]
+    bvh = BVHTree.FromPolygons(skin.v, skin.f)
+
+    def line(a):        # upper edge: under the lip in front, climbing to the ear
+        return 1.2725 + .056 * mw.smooth((abs(a) - .62) / .75)
+    rows = []
+    for j in range(9):
+        row = []
+        for i in range(49):
+            a = -1.62 + 3.24 * i / 48
+            z = line(a) - (line(a) - (1.2525 + .024 * mw.smooth((abs(a) - .45) / .9))) * j / 8
+            d = Vector((math.sin(a), -math.cos(a), 0))
+            hit = bvh.ray_cast(Vector((0, .02, z)) + d * .3, -d)
+            q = hit[0] if hit[0] else Vector((0, .02, z)) + d * .05
+            full = math.sin(math.pi * min(1, (j + .4) / 6)) if j < 6 else 1
+            row.append(q + d * (.0008 + .0058 * full * (1 - .7 * mw.smooth((abs(a) - .9) / .7))) + Vector((0, 0, -.004 * j / 8)))
+        rows.append(row)
+    out.grid(rows, closed=False, flip=True, uv_fn=lambda p: (.3 + p[0] * 3, .62 + (1.30 - p[2]) * 2.5))
+    for m in (-1, 1):
+        pts = [bvh.ray_cast(Vector((m * x, -.3, z)), Vector((0, 1, 0)))[0] + Vector((0, -.0022, 0)) for x, z in ((.0005, 1.2890), (.008, 1.2885), (.016, 1.2840), (.022, 1.2760))]
+        dense = [Vector(mw.spline([tuple(p) for p in pts], i / 10)) for i in range(11)]
+        mw.tube(out, dense, [mw.spline([(.0030, .0026), (.0040, .0030), (.0032, .0026), (.0004, .0004)], i / 10) for i in range(11)], 8, front=(0, -1, .01))
+    out.uv = [[(u % 1, v) for u, v in f] for f in out.uv]
+    return adult(out)
+
+
+def apron(part, kind):
+    """Work apron from the chest to the knees, held by the belt."""
+    n, rows = 22, []
+    for j in range(19):
+        z = 1.300 - .630 * j / 18
+        half = .070 + .055 * mw.smooth((1.300 - z) / .20)
+        row = []
+        for i in range(n + 1):
+            u = -half + 2 * half * i / n
+            t = max(0, WAIST - .03 - z) / (WAIST - .03 - .67)
+            row.append(coat(kind, u, z, .0062 + .012 * mw.smooth(t * 5) + .004 * t * math.cos(i * 1.15), closed=True))
+        rows.append(row)
+    part.grid(rows, closed=False, flip=True, uv_fn=swatch(FIXED, "linen"))
+
+
 def body(kind):
     g = GIRTH[kind]
+    worker = kind == "V"
     main, trim, fixed, skin = (mw.Part() for _ in range(4))
     F = lambda n: swatch(FIXED, n)      # noqa: E731
     flat = lambda p: (.5, .9)           # noqa: E731
@@ -323,8 +372,9 @@ def body(kind):
     patch(trim, kind, 0, 1, HEM - .002, HEM + .030, .0040, NU, 2, flat)
     for u0, u1 in ((0, .030), (.970, 1)):
         patch(trim, kind, u0, u1, HEM - .002, WAIST - .02, .0042, 3, 18, flat)
-    patch(trim, kind, .020, .036, WAIST + .02, 1.425, .0036, 2, 16, flat)          # placket, a little to one side
-    for z in (1.120, 1.200, 1.280, 1.360):
+    if not worker:
+        patch(trim, kind, .020, .036, WAIST + .02, 1.425, .0036, 2, 16, flat)      # placket, a little to one side
+    for z in () if worker else (1.120, 1.200, 1.280, 1.360):
         q = coat(kind, .046, z, .006)
         box(fixed, q, (.013, .007, .013), F("brass"))
     # shoulder seams and a back yoke, so the back is not one flat field
@@ -334,12 +384,12 @@ def body(kind):
     for j in range(5):
         t = j / 4
         a0 = math.radians(16 + 10 * t)
-        rows.append([Vector(((.0600 + .0030 * t) * math.sin(a), .0245 - (.0560 + .0030 * t) * math.cos(a), 1.440 + (.046 - .010 * math.cos(a)) * t))
+        rows.append([Vector(((.0600 + .0030 * t) * math.sin(a), .0245 - (.0560 + .0030 * t) * math.cos(a), 1.440 + (.046 - .010 * math.cos(a)) * t * (.45 if worker else 1)))
                      for a in (a0 + (2 * math.pi - 2 * a0) * i / 32 for i in range(33))])
     trim.grid(rows, closed=False, uv_fn=flat)
     # belt, buckle, pouch, scabbard
-    patch(fixed, kind, 0, 1, WAIST - .024, WAIST + .024, .0070, 48, 2, F("leather"))
-    q = coat(kind, 0, WAIST, .010)
+    patch(fixed, kind, 0, 1, WAIST - .024, WAIST + .024, .0130 if worker else .0070, 48, 2, F("leather"))
+    q = coat(kind, 0, WAIST, .016 if worker else .010)
     box(fixed, q, (.046, .010, .050), F("brass"))
     q = coat(kind, .80, WAIST - .050, .030)                    # on the character's right hip
     box(fixed, q, (.075, .045, .080), F("leather"), math.radians(-62))
@@ -390,23 +440,26 @@ def body(kind):
         fixed.uv += [[F(name)(None)] * len(f) for f in p.f]
         mark(fixed, c0, FOOT)
     mirror_from(fixed, b0, v0)
+    if worker:
+        apron(fixed, kind)
     v0 = len(fixed.v)
     # scabbard on the left hip, added after mirroring because there is only one
-    a, b = coat(kind, .22, WAIST - .02, .026), coat(kind, .22, WAIST - .02, .026) + Vector((.035, .300, -.560))
-    f0 = len(fixed.f)
-    mw.tube(fixed, [a.lerp(b, i / 8) for i in range(9)], [(.011, .024)] * 8 + [(.006, .012)], 10, front=(0, -1, -.6))
-    fixed.uv[f0:] = [[F("scabbard")(None)] * len(f) for f in fixed.f[f0:]]
-    for t0, t1 in ((0, .05), (.90, 1.0)):
+    if not worker:
+        a, b = coat(kind, .22, WAIST - .02, .026), coat(kind, .22, WAIST - .02, .026) + Vector((.035, .300, -.560))
         f0 = len(fixed.f)
-        mw.tube(fixed, [a.lerp(b, t0), a.lerp(b, t1)], [(.0135, .0265)] * 2, 10, front=(0, -1, -.6))
-        fixed.uv[f0:] = [[F("brass")(None)] * len(f) for f in fixed.f[f0:]]
+        mw.tube(fixed, [a.lerp(b, i / 8) for i in range(9)], [(.011, .024)] * 8 + [(.006, .012)], 10, front=(0, -1, -.6))
+        fixed.uv[f0:] = [[F("scabbard")(None)] * len(f) for f in fixed.f[f0:]]
+        for t0, t1 in ((0, .05), (.90, 1.0)):
+            f0 = len(fixed.f)
+            mw.tube(fixed, [a.lerp(b, t0), a.lerp(b, t1)], [(.0135, .0265)] * 2, 10, front=(0, -1, -.6))
+            fixed.uv[f0:] = [[F("brass")(None)] * len(f) for f in fixed.f[f0:]]
     mark(fixed, v0, RIGID)
     # skin: neck and hands
     be.neck(skin)
     raise_up(skin, 1.10)
     d0, d1 = (be.WRIST - be.ELBOW).normalized(), (w - e).normalized()
     rot = d0.rotation_difference(d1).to_matrix()
-    for side, curl in ((1, 1.0), (-1, 2.3)):            # the right hand closes round the sword
+    for side, curl in ((1, 1.0), (-1, 1.0 if worker else 2.3)):     # the right hand closes round the sword
         hand = be.hand_mesh(.13, curl)
         half = len(hand.v) // 2
         moved = [w + rot @ (Vector(p) - be.WRIST) * (1.12 * (1 + (g - 1) * .5)) for p in hand.v[:half]]
@@ -514,7 +567,13 @@ def build(bodies="AB", faces=("01", "02"), hairs=("01", "02", "03", "04"), color
         skin, cloth = body(k)
         obs += make("PC_Body_" + k + tag, skin, mats, colors) + make("PC_Outfit_01_" + k + tag, cloth, mats, colors)
     for k in faces:
-        obs += make("PC_Face_" + k + tag, face(k), mats, colors)
+        parts = face(k)
+        if k == "V":
+            b, h = beard(), parts["Hair"]
+            h.f += [tuple(i + len(h.v) for i in f) for f in b.f]
+            h.v += b.v
+            h.uv += b.uv
+        obs += make("PC_Face_" + k + tag, parts, mats, colors)
     for k in hairs:
         obs += make("PC_Hair_" + k + tag, hair(k), mats, colors)
     for o in obs:

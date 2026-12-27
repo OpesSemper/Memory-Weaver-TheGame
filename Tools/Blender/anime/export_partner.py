@@ -16,7 +16,8 @@ import motion  # noqa: E402
 import mw_anime as mw  # noqa: E402
 from motion import ramp  # noqa: E402
 
-TALL = 1.72 / 1.667
+BASE = 1.717                                # height of the model as built, hair included
+TALL = 1.72 / BASE
 S, E, W = (bp.SHOULDER["A"].lerp(bp.SHOULDER["B"], .5), bp.ELBOW["A"].lerp(bp.ELBOW["B"], .5), bp.WRIST["A"].lerp(bp.WRIST["B"], .5))
 SPINE = [("Hips", None, (0, .012, .930), (0, .012, 1.030)), ("Spine", "Hips", (0, .012, 1.030), (0, .010, 1.180)), ("Chest", "Spine", (0, .010, 1.180), (0, .022, 1.430)),
          ("Neck", "Chest", (0, .022, 1.430), (0, .020, 1.500)), ("Head", "Neck", (0, .020, 1.500), (0, .012, 1.700))]
@@ -64,7 +65,7 @@ def make(**kw):
     root, obs = bp.build(**kw)
     rig = motion.skeleton("RIG_Partner", SPINE, LIMBS)
     motion.bind(rig, obs, weights)
-    grow = Matrix.Scale(TALL, 4)            # the parts are modelled at 1.667 m; the game's partner is 1.72 m
+    grow = Matrix.Scale(TALL, 4)            # the game's partner is 1.72 m
     for o in (*obs, *(c for o in obs for c in o.children), rig):
         o.data.transform(grow)
     return root, obs, rig
