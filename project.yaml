@@ -31,7 +31,9 @@ naming:
   scenes: PascalCase
 
 commands:
-  # TODO: confirm the editor path on the PC. Play Mode needs a second run with -testPlatform PlayMode.
+  # Editor path confirmed on the PC 2026-12-27; the command itself has not been run there.
+  # -batchmode cannot open the project while a Unity Editor has it open: close the Editor first.
+  # Play Mode tests need a second run with -testPlatform PlayMode.
   test: '"C:/Program Files/Unity/Hub/Editor/6000.7.1f1/Editor/Unity.exe" -batchmode -runTests -projectPath Game -testPlatform EditMode -testResults test-results/editmode.xml'
 
 modes:
