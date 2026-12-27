@@ -131,6 +131,33 @@ def sack():
          np.clip(1 + form * .45 - (1 - weave) * .18, 0, 1), .10 + weave * .06)
 
 
+def stone(w=1024, h=1024, rows=4):
+    """Rough blocks in courses, two or three to a row."""
+    rng = np.random.default_rng(21)
+    yy, xx = np.mgrid[0:h, 0:w].astype("float32")
+    X, Y = xx + noise(w, h, 9, 9, 31) * 9, yy + noise(w, h, 9, 9, 32) * 7
+    row = np.floor(Y / h * rows) % rows
+    fy = (Y / h * rows) % 1
+    edge, tone = np.zeros((h, w), "float32"), np.zeros((h, w), "float32")
+    for r in range(rows):
+        n = rng.integers(2, 4)
+        cuts = np.sort((np.arange(n) + rng.uniform(-.22, .22, n) + rng.uniform(0, 1)) / n % 1) * w
+        x = X % w
+        d = np.min([np.abs((x - c + w / 2) % w - w / 2) for c in cuts], axis=0)
+        k = np.searchsorted(cuts, x) % n
+        on = row == r
+        edge = np.where(on, np.minimum(d, np.minimum(fy, 1 - fy) * h / rows), edge)
+        tone = np.where(on, rng.uniform(-1, 1, n)[k], tone)
+    lip = step(2, 20, edge)
+    rough = noise(w, h, 14, 14, 33) * .5 + noise(w, h, 60, 60, 34) * .25
+    base = np.array((122, 122, 134), "float32")
+    col = np.ones((h, w, 3), "float32") * base * (1 + tone * .12)[..., None]
+    col = mix(col, base * (1.25, 1.22, 1.14), step(0, .8, rough) * .5)
+    col = mix(col, base * (.62, .60, .70), step(0, .8, -rough) * .5)
+    col = mix(col, base * (.34, .31, .36), 1 - lip)
+    save("Stone", col, rough * .5 + lip * 1.6, 5, np.clip(.35 + lip * .65, 0, 1), .16 + lip * .08)
+
+
 def glow():
     n = 512
     y, x = np.mgrid[-1:1:n * 1j, -1:1:n * 1j]
@@ -141,4 +168,5 @@ def glow():
 wood("Wall", 2048, 2048, 8, (142, 92, 58), 3)
 wood("Floor", 2048, 2048, 8, (126, 84, 56), 5, 1.2)
 wood("Beam", 1024, 2048, 2, (112, 72, 46), 7, 1.6)
-sack(); glow()
+wood("Roof", 1024, 1024, 8, (74, 88, 124), 9, 1.3)
+stone(); sack(); glow()
