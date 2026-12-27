@@ -27,7 +27,6 @@ namespace MemoryWeaver.Game
         [SerializeField] Look evening = new();
         [SerializeField] Look night = new();
         [SerializeField] Light[] lanterns = Array.Empty<Light>();
-        [SerializeField] Renderer[] lanternGlass = Array.Empty<Renderer>();
         [SerializeField] LineRenderer[] floorThreads = Array.Empty<LineRenderer>();
         [SerializeField] GameObject doorBlock;
         [SerializeField] Light moonBeam;
@@ -54,20 +53,17 @@ namespace MemoryWeaver.Game
         public Transform endCompanion;
         public Transform endVillager;
 
-        static readonly int EmissionId = Shader.PropertyToID("_EmissionColor");
-
         Material _sky;
         float _threads, _lanternBase;
 
         public void Bind(Light sunLight, Material skyMaterial, Look eveningLook, Look nightLook, Light[] lanternLights,
-            Renderer[] glass, LineRenderer[] threads, GameObject door, Light beam, Light arenaFill)
+            LineRenderer[] threads, GameObject door, Light beam, Light arenaFill)
         {
             sun = sunLight;
             sky = skyMaterial;
             evening = eveningLook;
             night = nightLook;
             lanterns = lanternLights;
-            lanternGlass = glass;
             floorThreads = threads;
             doorBlock = door;
             moonBeam = beam;
@@ -136,13 +132,6 @@ namespace MemoryWeaver.Game
                 thread.enabled = _threads > 0.01f;
                 thread.widthMultiplier = 0.09f * _threads * (0.8f + 0.2f * Mathf.Sin(Time.time * 1.7f + thread.transform.position.x));
             }
-        }
-
-        void Awake()
-        {
-            var block = new MaterialPropertyBlock();
-            block.SetColor(EmissionId, Palette.Amber * 1.6f);
-            foreach (var glass in lanternGlass) glass.SetPropertyBlock(block);
         }
     }
 }

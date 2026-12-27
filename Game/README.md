@@ -1,6 +1,6 @@
 # Memory Weaver demo (Unity)
 
-A solo demo for trying the sound, the fight and the look. Characters and scenery are stand-ins.
+A solo demo for trying the sound, the fight and the look. The village around the granary is made of stand-ins.
 
 - Unity 6000.7.1f1 with the Windows IL2CPP module, URP.
 - Combat rules are in Rust: `Native/mw_combat`. Unity loads the built copy in
@@ -13,6 +13,7 @@ Without them the game starts and says which file is missing.
 
 - `Assets/StreamingAssets/Local/story.json` and `creator.json`
 - `Assets/Local/Resources/DemoAudio/*.wav`
+- `Assets/Local/Art/CH_Enemy.fbx`. Without it the enemy wears a dark stand-in body.
 
 ## Rust rules
 
@@ -26,7 +27,7 @@ Copy-Item target/release/mw_combat.dll ../../Game/Assets/MemoryWeaver/Plugins/x8
 
 ## Menus
 
-- **Memory Weaver > Build Demo Scene** makes the scene, the stand-in models and the materials again from code.
+- **Memory Weaver > Build Demo Scene** makes the scene, the prefabs, the stand-ins and the materials again from code.
 - **Memory Weaver > Build Windows Demo** writes `Build/MemoryWeaverDemo/`. Do not hand out the
   `..._BackUpThisFolder_ButDontShipItWithYourGame` folder inside it.
 - **Memory Weaver > Build Windows Demo With Pilot** writes `Build/PilotDemo/`, which plays itself:

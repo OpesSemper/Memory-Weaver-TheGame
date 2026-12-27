@@ -31,7 +31,6 @@ namespace MemoryWeaver.Game
         [SerializeField] Strike swipe = new();
         [SerializeField] Strike lunge = new() { windup = 42, active = 16, recover = 60, reach = 1.7f, halfAngle = 60, dash = 6.5f, damage = 24, force = 10f };
         [SerializeField] WeakLine weakLine;
-        [SerializeField] GameObject shoulderMark;
 
         /// <summary>How long before the blow the glint shows. Long enough to react, not only to guess.</summary>
         public const int GlintTicks = 16;
@@ -59,16 +58,15 @@ namespace MemoryWeaver.Game
 
         public bool ShoulderMarked
         {
-            set => shoulderMark.SetActive(value);
+            set
+            {
+                if (Figure.Body.Mark) Figure.Body.Mark.SetActive(value);
+            }
         }
 
         public void Initialise(Encounter encounter) => _encounter = encounter;
 
-        public void Bind(WeakLine line, GameObject mark)
-        {
-            weakLine = line;
-            shoulderMark = mark;
-        }
+        public void Bind(WeakLine line) => weakLine = line;
 
         public void SetScripted(bool scripted)
         {

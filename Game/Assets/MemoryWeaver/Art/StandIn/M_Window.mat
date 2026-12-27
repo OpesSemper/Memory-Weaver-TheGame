@@ -29,7 +29,9 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _Ambient: 1
     - _Flash: 0
+    - _LightLimit: 8
     - _OutlineFromBase: 0.6
     - _OutlineWidth: 1.5
     - _RampSoftness: 0.03

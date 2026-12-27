@@ -39,28 +39,37 @@ namespace MemoryWeaver.Game
     }
 
     /// <summary>
-    /// Stand-in body made of simple parts and posed in code. The Blender characters replace it,
-    /// so the rest of the game only uses the public members below.
+    /// Poses a character in code, so moves stay on the ticks of the combat rules: a stance, a gait over it,
+    /// timed actions over both, and a look toward a target. The <see cref="Body"/> shows the result.
     /// </summary>
     public sealed class Figure : MonoBehaviour
     {
         const float BlendIn = 0.05f, BlendOut = 0.16f;
 
-        [SerializeField] Transform[] joints;
-        [SerializeField] float legLength = 0.9f;
-        [SerializeField] float strideLength = 2.3f;
+        // How far the hips may sink, in leg lengths, for the feet to reach the floor. Little of it leaves a run its airborne moments.
+        const float SinkStanding = 1, SinkWalking = 0.07f, SinkRunning = 0.085f;
+
+        /// <summary>The joint each joint hangs from, in the order of <see cref="Joint"/>.</summary>
+        static readonly Joint[] Parents =
+        {
+            Joint.Hips, Joint.Hips, Joint.Chest, Joint.Chest, Joint.ArmR, Joint.ForeR, Joint.Chest, Joint.ArmL, Joint.ForeL,
+            Joint.Hips, Joint.LegR, Joint.Hips, Joint.LegL,
+        };
+
+        [SerializeField] Body body;
+        [Tooltip("Metres for two steps, in leg lengths, at a walk and at a run.")]
+        [SerializeField] float walkStride = 1.75f, runStride = 3.3f;
         [SerializeField] float armSwing = 1f;
-        [SerializeField] float hunch;
-        [SerializeField] Renderer[] renderers;
-        [SerializeField] GameObject weapon;
-        [SerializeField] Transform blade;
+        [Tooltip("A body in a Resources folder outside the repository. Without that file the body in the scene stays.")]
+        [SerializeField] string localBody = "";
 
         readonly Quaternion[] _current = new Quaternion[Pose.JointCount];
         readonly Quaternion[] _target = new Quaternion[Pose.JointCount];
+        readonly Quaternion[] _facing = new Quaternion[Pose.JointCount];
         MaterialPropertyBlock _block;
-        Vector3 _hipHome, _hipOffset;
+        Vector3 _hipOffset;
         PoseKey[] _action;
-        float _actionTime, _actionWeight, _gait, _speed, _clock, _vanish, _flash;
+        float _actionTime, _actionWeight, _gait, _run, _speed, _clock, _vanish, _flash;
         bool _holdLast;
 
         static readonly int VanishId = Shader.PropertyToID("_Vanish");
@@ -70,11 +79,11 @@ namespace MemoryWeaver.Game
         public bool Paused { get; set; }
         public Pose Stance { get; set; } = Poses.Calm;
         public Transform LookTarget { get; set; }
-        public Transform Blade => blade;
-        public Vector3 HandPosition => this[Joint.HandL].position;
-        public Vector3 StrikingHand => this[Joint.HandR].position;
-
-        Transform this[Joint joint] => joints[(int)joint];
+        public Body Body => body;
+        /// <summary>The held weapon points along its forward axis from the grip.</summary>
+        public Transform Blade => body.Weapon.transform;
+        public Vector3 HandPosition => body[Bone.HandL].position;
+        public Vector3 StrikingHand => body[Bone.HandR].position;
 
         /// <summary>0 is solid, 1 is gone.</summary>
         public float Vanish
@@ -84,7 +93,7 @@ namespace MemoryWeaver.Game
             {
                 _vanish = value;
                 _block ??= new MaterialPropertyBlock();
-                foreach (var part in renderers)
+                foreach (var part in body.Renderers)
                 {
                     part.GetPropertyBlock(_block);
                     _block.SetFloat(VanishId, value);
@@ -98,22 +107,17 @@ namespace MemoryWeaver.Game
         {
             set
             {
-                if (weapon) weapon.SetActive(value);
+                if (body.Weapon) body.Weapon.SetActive(value);
             }
         }
 
-        public void Bind(Transform[] jointTransforms, float leg, float stride, float swing, float bend,
-            Renderer[] parts, GameObject heldWeapon, Transform bladeTip)
+        public void Bind(Body shownBody, float swing = 1)
         {
-            joints = jointTransforms;
-            legLength = leg;
-            strideLength = stride;
+            body = shownBody;
             armSwing = swing;
-            hunch = bend;
-            renderers = parts;
-            weapon = heldWeapon;
-            blade = bladeTip;
         }
+
+        public void UseLocalBody(string resource) => localBody = resource;
 
         /// <summary>Lights the whole figure for a moment after a hit.</summary>
         public void Flash(float strength) => SetFlash(Mathf.Max(_flash, strength));
@@ -130,15 +134,24 @@ namespace MemoryWeaver.Game
 
         void Awake()
         {
-            _hipHome = this[Joint.Hips].localPosition;
             for (int i = 0; i < _current.Length; i++) _current[i] = Quaternion.identity;
+            if (localBody.Length == 0) return;
+            var local = Resources.Load<Body>(localBody);
+            if (!local)
+            {
+                Debug.LogWarning($"No {localBody} in a Resources folder, so {transform.parent.name} keeps its stand-in body.");
+                return;
+            }
+            body.gameObject.SetActive(false);
+            Destroy(body.gameObject);
+            body = Instantiate(local, transform);
         }
 
         void SetFlash(float value)
         {
             _flash = value;
             _block ??= new MaterialPropertyBlock();
-            foreach (var part in renderers)
+            foreach (var part in body.Renderers)
             {
                 part.GetPropertyBlock(_block);
                 _block.SetFloat(FlashId, value);
@@ -152,17 +165,18 @@ namespace MemoryWeaver.Game
             {
                 // Runs through hit-stop, when the body itself only shivers on the spot.
                 SetFlash(Mathf.MoveTowards(_flash, 0, Time.deltaTime * 4.5f));
-                if (Paused) this[Joint.Hips].localPosition = _hipHome + _hipOffset * legLength + Vector3.right * (Mathf.Sin(Time.time * 190) * 0.05f * _flash);
+                body.transform.localPosition = Paused ? Vector3.right * (Mathf.Sin(Time.time * 190) * 0.05f * _flash) : Vector3.zero;
             }
             float dt = Paused ? 0 : Time.deltaTime;
             if (dt <= 0) return;
             _clock += dt;
             _speed = Mathf.Lerp(_speed, Speed, Ease.Damp(14, dt));
-            _gait += _speed / strideLength * dt * Mathf.PI * 2;
+            _run = Mathf.Clamp01((_speed - 2f) / 3f);
+            _gait += _speed / (Mathf.Lerp(walkStride, runStride, _run) * body.LegLength) * dt * Mathf.PI * 2;
 
             Vector3 hips = Vector3.zero;
             ApplyStance(ref hips);
-            ApplyGait(ref hips);
+            ApplyGait();
             float blend = Ease.Damp(22, dt);
             ApplyAction(ref hips, dt);
             for (int i = 0; i < _current.Length; i++)
@@ -170,11 +184,12 @@ namespace MemoryWeaver.Game
                 // Actions are authored to the tick, so they drive joints directly; the rest is damped.
                 bool driven = _action != null && _actionWeight > 0.98f;
                 _current[i] = driven ? _target[i] : Quaternion.Slerp(_current[i], _target[i], blend);
-                joints[i].localRotation = _current[i];
+                _facing[i] = i == 0 ? _current[i] : _facing[(int)Parents[i]] * _current[i];
             }
             _hipOffset = Vector3.Lerp(_hipOffset, hips, _action != null ? Ease.Damp(40, dt) : blend);
-            this[Joint.Hips].localPosition = _hipHome + _hipOffset * legLength;
             LookAtTarget();
+            float moving = Mathf.Clamp01(_speed / 1.2f) * (1 - _actionWeight);
+            body.Apply(_facing, _hipOffset, Mathf.Lerp(SinkStanding, Mathf.Lerp(SinkWalking, SinkRunning, _run), moving));
         }
 
         void ApplyStance(ref Vector3 hips)
@@ -183,28 +198,28 @@ namespace MemoryWeaver.Game
             for (int i = 0; i < _target.Length; i++)
                 _target[i] = Stance.Used[i] ? Stance.Rotations[i] : Quaternion.identity;
             hips = Stance.HipOffset + Vector3.up * (breath * 0.006f);
-            Turn(Joint.Chest, breath * 1.2f + hunch, 0, 0);
+            Turn(Joint.Chest, breath * 1.2f, 0, 0);
             Turn(Joint.ArmR, 0, 0, breath * 1.5f);
             Turn(Joint.ArmL, 0, 0, -breath * 1.5f);
-            Turn(Joint.Head, -hunch * 0.6f, 0, 0);
         }
 
-        void ApplyGait(ref Vector3 hips)
+        void ApplyGait()
         {
             float amount = Mathf.Clamp01(_speed / 1.2f);
             if (amount < 0.02f) return;
-            float run = Mathf.Clamp01((_speed - 2f) / 3f);
             float s = Mathf.Sin(_gait), c = Mathf.Cos(_gait);
-            float swing = Mathf.Lerp(24, 46, run);
-            Blend(Joint.LegR, Quaternion.Euler(-s * swing, 0, 0), amount);
-            Blend(Joint.LegL, Quaternion.Euler(s * swing, 0, 0), amount);
-            Blend(Joint.ShinR, Quaternion.Euler(Mathf.Max(0, c) * Mathf.Lerp(38, 88, run) + 6, 0, 0), amount);
-            Blend(Joint.ShinL, Quaternion.Euler(Mathf.Max(0, -c) * Mathf.Lerp(38, 88, run) + 6, 0, 0), amount);
-            Turn(Joint.ArmL, -s * swing * 0.9f * armSwing * amount, 0, 0);
+            float swing = 25 + 21 * _run;
+            Blend(Joint.LegR, Quaternion.Euler(-s * swing - 6 * _run, 0, 0), amount);
+            Blend(Joint.LegL, Quaternion.Euler(s * swing - 6 * _run, 0, 0), amount);
+            Blend(Joint.ShinR, Quaternion.Euler(Mathf.Max(0, c) * (42 + 46 * _run) + 7 + 5 * _run, 0, 0), amount);
+            Blend(Joint.ShinL, Quaternion.Euler(Mathf.Max(0, -c) * (42 + 46 * _run) + 7 + 5 * _run, 0, 0), amount);
+            Turn(Joint.ArmL, -s * swing * 0.95f * armSwing * amount, 0, 0);
             Turn(Joint.ArmR, s * swing * 0.55f * armSwing * amount, 0, 0);
-            Turn(Joint.ForeL, -Mathf.Lerp(12, 62, run) * amount * armSwing, 0, 0);
-            Turn(Joint.Chest, Mathf.Lerp(2, 11, run) * amount, s * 7 * amount, 0);
-            hips += Vector3.up * ((Mathf.Abs(c) - 0.6f) * Mathf.Lerp(0.02f, 0.055f, run) * amount);
+            Turn(Joint.ForeL, -(12 + 52 * _run) * amount * armSwing, 0, 0);
+            Turn(Joint.ForeR, -(8 + 22 * _run) * amount * armSwing, 0, 0);
+            Turn(Joint.Hips, 0, -s * (4 + 5 * _run) * amount, c * 1.5f * amount);
+            Turn(Joint.Chest, (2 + 11 * _run) * amount, s * (8 + 8 * _run) * amount, 0);
+            Turn(Joint.Head, -(1 + 7 * _run) * amount, -s * (4 + 3 * _run) * amount, 0);
         }
 
         void ApplyAction(ref Vector3 hips, float dt)
@@ -243,12 +258,11 @@ namespace MemoryWeaver.Game
         void LookAtTarget()
         {
             if (!LookTarget) return;
-            var head = this[Joint.Head];
-            Vector3 local = transform.InverseTransformDirection(LookTarget.position - head.position);
+            Vector3 local = transform.InverseTransformDirection(LookTarget.position - body[Bone.Head].position);
             float yaw = Mathf.Clamp(Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg, -62, 62);
             float pitch = Mathf.Clamp(-Mathf.Atan2(local.y, new Vector2(local.x, local.z).magnitude) * Mathf.Rad2Deg, -25, 25);
-            var look = transform.rotation * Quaternion.Euler(pitch, yaw, 0);
-            head.rotation = Quaternion.Slerp(head.rotation, look, 0.75f);
+            ref var head = ref _facing[(int)Joint.Head];
+            head = Quaternion.Slerp(head, Quaternion.Euler(pitch, yaw, 0), 0.75f);
         }
 
         void Turn(Joint joint, float x, float y, float z) => _target[(int)joint] *= Quaternion.Euler(x, y, z);

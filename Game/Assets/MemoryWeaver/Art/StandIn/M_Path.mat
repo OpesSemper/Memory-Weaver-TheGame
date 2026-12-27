@@ -29,12 +29,14 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _Ambient: 1.7
     - _Flash: 0
+    - _LightLimit: 8
     - _OutlineFromBase: 0.6
     - _OutlineWidth: 0
     - _RampSoftness: 0.03
     - _RampThreshold: 0.5
-    - _RimStrength: 0.25
+    - _RimStrength: 0
     - _Vanish: 0
     m_Colors:
     - _BaseColor: {r: 0.54901963, g: 0.49019608, b: 0.41960785, a: 1}

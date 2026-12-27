@@ -2,6 +2,21 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow SemVer.
 
+## [0.4.0] - 2026-12-27
+
+### Added
+- The Blender characters, sword, granary and textures replace the stand-ins. Houses, trees and ground are
+  still simple shapes.
+- A warm light on the player's face in the character creator.
+
+### Changed
+- The enemy's weak line has a dark edge, so it shows on a pale body, and it follows the body when that moves.
+- The 3D picture has at most 1200 lines and is scaled up to the screen. Text keeps the full resolution.
+- Ambient occlusion runs at half size, and shadows use two steps of detail instead of four.
+
+### Fixed
+- Ground in the shade turned almost black near the camera.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

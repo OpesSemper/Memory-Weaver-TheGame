@@ -5,7 +5,7 @@ using static MemoryWeaver.Game.Joint;
 namespace MemoryWeaver.Game
 {
     /// <summary>
-    /// Poses for the stand-in figures. Limbs hang along -Y: negative X swings a limb forward,
+    /// Poses for every character, tuned on the Blender models. Limbs hang along -Y: negative X swings a limb forward,
     /// and positive Z opens the right arm. The blade points forward from the fist.
     /// </summary>
     public static class Poses
@@ -15,7 +15,8 @@ namespace MemoryWeaver.Game
         static Vector3 Hip(float x, float y, float z) => new(x, y, z);
 
         public static readonly Pose Calm = new(Vector3.zero,
-            (ArmR, 4, 0, 7), (ArmL, 4, 0, -7), (ForeR, -10, 0, 0), (ForeL, -10, 0, 0));
+            (ArmR, 4, 0, 7), (ArmL, 4, 0, -7), (ForeR, -12, 0, 0), (ForeL, -12, 0, 0),
+            (LegR, 2, 8, 3), (LegL, -2, -8, -3), (ShinR, 3, 0, 0), (ShinL, 5, 0, 0));
 
         public static readonly Pose Guard = new(Hip(0, -0.09f, 0),
             (Hips, 0, 28, 0), (Chest, 6, -14, 0), (Head, 0, -14, 0),
@@ -51,7 +52,7 @@ namespace MemoryWeaver.Game
 
         static readonly Pose SlashLeftLow = new(Hip(0.05f, -0.17f, 0.16f),
             (Hips, 0, -34, 0), (Chest, 14, -34, 0), (Head, 0, 44, 0),
-            (ArmR, -66, -52, 0), (ForeR, -14, 0, 0), (HandR, 62, -10, 0), (ArmL, 26, 0, -42), (ForeL, -40, 0, 0),
+            (ArmR, -52, -50, 0), (ForeR, -14, 0, 0), (HandR, 84, -10, 0), (ArmL, 26, 0, -42), (ForeL, -40, 0, 0),
             (LegR, 30, 0, 8), (ShinR, 22, 0, 0), (LegL, -52, 0, -6), (ShinL, 48, 0, 0));
 
         static readonly Pose SlashLeftBack = new(Hip(0.05f, -0.18f, 0.06f),

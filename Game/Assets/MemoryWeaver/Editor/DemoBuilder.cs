@@ -19,17 +19,14 @@ namespace MemoryWeaver.EditorTools
     {
         public const string ScenePath = "Assets/MemoryWeaver/Scenes/Demo.unity";
         const string Root = "Assets/MemoryWeaver";
-        const string Granary = Root + "/Art/Granary/";
         const string StandIn = Root + "/Art/StandIn";
         const int CharacterLayer = 2;
+        static readonly Vector3 MoonAngles = new(42, 28, 0);
 
         [MenuItem("Memory Weaver/Build Demo Scene")]
         public static void Build()
         {
-            foreach (string folder in new[] { "Art/StandIn", "Scenes" })
-                if (!AssetDatabase.IsValidFolder($"{Root}/{folder}"))
-                    AssetDatabase.CreateFolder($"{Root}/{System.IO.Path.GetDirectoryName(folder)}".TrimEnd('/', '\\').Replace('\\', '/'), System.IO.Path.GetFileName(folder));
-
+            ToonArt.EnsureFolder(Root + "/Scenes");
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             new Assembly().Run();
             EditorSceneManager.SaveScene(scene, ScenePath);
@@ -40,15 +37,14 @@ namespace MemoryWeaver.EditorTools
         sealed class Assembly
         {
             readonly StandInArt _art = new();
+            readonly BlenderArt _models = new();
             readonly List<Light> _lanterns = new();
             readonly List<Light> _moonlight = new();
-            readonly List<Renderer> _glass = new();
-            Material _wood, _glow, _palette;
+            Material _wood, _glow;
             Transform _world;
 
             public void Run()
             {
-                _palette = _art.Toon("Granary", Color.white, 1.6f, AssetDatabase.LoadAssetAtPath<Texture2D>(Granary + "T_Palette.png"));
                 _wood = _art.Toon("Wood", Palette.Leather);
                 _glow = Glow("Glow", Color.white, 1, false);
                 _world = new GameObject("World").transform;
@@ -102,22 +98,24 @@ namespace MemoryWeaver.EditorTools
                 Model("SM_Sack", granary, new Vector3(3.6f, 0, 4.3f), 25);
                 Model("SM_Sack", granary, new Vector3(-3.7f, 0, -3.9f), 70);
 
-                Lantern(granary, new Vector3(-2.35f, 2.35f, 9.45f), 9);
-                Lantern(granary, new Vector3(2.35f, 2.35f, 9.45f), 9);
-                Lantern(granary, new Vector3(5.45f, 2.4f, 4), 10);
-                Lantern(granary, new Vector3(-5.45f, 2.4f, 0), 10);
-                Lantern(granary, new Vector3(5.45f, 2.4f, -4), 10);
-                Lantern(granary, new Vector3(-5.45f, 2.4f, -7.4f), 10);
+                Lantern(granary, new Vector3(-2.35f, 2.35f, 9.39f), 0, 9);
+                Lantern(granary, new Vector3(2.35f, 2.35f, 9.39f), 0, 9);
+                Lantern(granary, new Vector3(5.21f, 2.35f, 4), -90, 10);
+                Lantern(granary, new Vector3(-5.21f, 2.35f, 0), 90, 10);
+                Lantern(granary, new Vector3(5.21f, 2.35f, -4), -90, 10);
+                Lantern(granary, new Vector3(-5.21f, 2.35f, -8), 90, 10);
 
-                // Moonlight through the hole in the roof shows the arena, and a low fill keeps faces readable.
+                // Moonlight through the hole in the roof shows the arena, on the same line as the moon itself.
+                // A low fill keeps faces readable.
                 var beam = Child<Light>(granary, "Moon Beam");
-                beam.transform.localPosition = new Vector3(-1.9f, 7.6f, -5.3f);
-                beam.transform.localRotation = Quaternion.LookRotation(new Vector3(1.5f, -7.6f, 3.6f));
+                beam.transform.localRotation = Quaternion.Euler(MoonAngles);
+                beam.transform.localPosition = new Vector3(-2.2f, 5.2f, -5.3f) - beam.transform.localRotation * Vector3.forward * 5;
                 beam.type = LightType.Spot;
-                beam.spotAngle = 64;
-                beam.innerSpotAngle = 40;
-                beam.range = 18;
-                beam.color = new Color(0.62f, 0.74f, 1.0f);
+                beam.spotAngle = 44;
+                beam.innerSpotAngle = 36;
+                beam.range = 30;
+                beam.shadows = LightShadows.Soft;
+                beam.color = new Color(0.42f, 0.58f, 1.0f);
                 _moonlight.Add(beam);
                 var fill = Child<Light>(granary, "Fill");
                 fill.transform.localPosition = new Vector3(0, 3.7f, 1.5f);
@@ -134,14 +132,15 @@ namespace MemoryWeaver.EditorTools
                 Wall(parent, at + Vector3.up * 0.65f, size);
             }
 
-            void Lantern(Transform parent, Vector3 at, float range)
+            /// <summary>A lantern on its bracket. The wall is behind it.</summary>
+            void Lantern(Transform parent, Vector3 at, float yaw, float range)
             {
-                Model("SM_Lantern", parent, at, 0);
-                var glass = _art.Part(PrimitiveType.Cube, parent, at + Vector3.up * 0.19f, new Vector3(0.18f, 0.24f, 0.18f), _art.Toon("LanternGlass", Palette.Amber, 0, emission: Palette.Amber));
-                glass.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
-                _glass.Add(glass.GetComponent<Renderer>());
+                Model("SM_LanternBracket", parent, at, yaw);
+                var lantern = Model("SM_Lantern", parent, at, yaw);
+                // Its own light hangs beside it, and its shadow would cover half the room.
+                foreach (var part in lantern.GetComponentsInChildren<Renderer>()) part.shadowCastingMode = ShadowCastingMode.Off;
                 var light = Child<Light>(parent, "Lantern Light");
-                light.transform.localPosition = at + new Vector3(-Mathf.Sign(at.x) * (at.z > 9 ? 0 : 0.5f), 0.1f, at.z > 9 ? 0.5f : 0);
+                light.transform.localPosition = at + Quaternion.Euler(0, yaw, 0) * new Vector3(0, 0.1f, 0.4f);
                 light.type = LightType.Point;
                 light.color = Palette.Amber;
                 light.range = range;
@@ -152,6 +151,12 @@ namespace MemoryWeaver.EditorTools
             {
                 var village = Group("Village", _world);
                 Material grass = _art.Toon("Grass", Palette.Grass, 0), path = _art.Toon("Path", Palette.Path, 0);
+                foreach (var ground in new[] { grass, path })
+                {
+                    // Flat ground is seen at a low angle, which the rim light would take for an edge.
+                    ground.SetFloat("_RimStrength", 0);
+                    ground.SetFloat("_Ambient", 1.7f);
+                }
                 Material pine = _art.Toon("Pine", Palette.Pine), stone = _art.Toon("Stone", Palette.Stone);
                 Material plaster = _art.Toon("Plaster", new Color(0.78f, 0.74f, 0.70f)), roof = _art.Toon("Roof", Palette.Indigo);
                 Material window = _art.Toon("Window", Palette.Amber, 1.5f, emission: Palette.Amber * 1.1f);
@@ -168,7 +173,7 @@ namespace MemoryWeaver.EditorTools
                 for (int i = 0; i < 54; i++)
                     _art.Part(slab, village, new Vector3(R(-1.3f, 1.3f), -0.37f, 9.6f + i * 0.34f), new Vector3(R(0.9f, 1.7f), 1, R(0.8f, 1.3f)), path, new Vector3(0, R(0, 360), 0));
                 // A ramp from the ground up to the floor of the granary.
-                _art.Part(PrimitiveType.Cube, village, new Vector3(0, -0.19f, 10.1f), new Vector3(3.3f, 0.12f, 1.9f), _wood, new Vector3(10.5f, 0, 0));
+                _art.Part(PrimitiveType.Cube, village, new Vector3(0, -0.19f, 10.1f), new Vector3(3.3f, 0.12f, 1.9f), _models.Lit("M_Granary_Floor"), new Vector3(10.5f, 0, 0));
                 Floor(village, Surface.Wood, new Vector3(0, -0.21f, 10.1f), new Vector3(3.3f, 0.12f, 2.1f), new Vector3(10.5f, 0, 0));
 
                 Bench(village);
@@ -210,7 +215,7 @@ namespace MemoryWeaver.EditorTools
             {
                 Model("SM_Bench", parent, new Vector3(-4, -0.36f, 11.2f), 0);
                 Model("SM_HandBell", parent, new Vector3(-3.4f, 0.14f, 11.2f), 0);
-                Wall(parent, new Vector3(-4, -0.1f, 11.05f), new Vector3(1.8f, 0.5f, 0.3f));
+                Wall(parent, new Vector3(-4, -0.1f, 10.95f), new Vector3(1.8f, 0.5f, 0.14f));
             }
 
             void House(Transform parent, Vector3 at, float yaw, float scale, Material wall, Material roof, Material stone, Material window)
@@ -254,12 +259,7 @@ namespace MemoryWeaver.EditorTools
                 var sky = Asset(StandIn + "/M_Sky.mat", () => new Material(Shader.Find("MemoryWeaver/Sky")));
                 var door = Group("Door", _world);
                 Wall(door, new Vector3(0, 1.6f, 9), new Vector3(3.2f, 3.2f, 0.3f));
-                foreach (float side in new[] { -1f, 1f })
-                {
-                    _art.Part(PrimitiveType.Cube, door, new Vector3(side * 0.79f, 1.58f, 9), new Vector3(1.55f, 3.12f, 0.12f), _wood);
-                    foreach (float y in new[] { 0.6f, 2.5f })
-                        _art.Part(PrimitiveType.Cube, door, new Vector3(side * 0.79f, y, 8.92f), new Vector3(1.4f, 0.2f, 0.1f), _art.Toon("Iron", Palette.Indigo));
-                }
+                Model("SM_Granary_Door", door, Vector3.zero, 0);
 
                 var evening = new Stage.Look
                 {
@@ -271,11 +271,11 @@ namespace MemoryWeaver.EditorTools
                 };
                 var night = new Stage.Look
                 {
-                    sunAngles = new Vector3(42, 28, 0), sun = new Color(0.56f, 0.68f, 1.0f), sunIntensity = 0.85f,
+                    sunAngles = MoonAngles, sun = new Color(0.56f, 0.68f, 1.0f), sunIntensity = 0.85f,
                     ambientSky = new Color(0.40f, 0.47f, 0.76f), ambientEquator = new Color(0.34f, 0.37f, 0.60f), ambientGround = new Color(0.24f, 0.24f, 0.40f),
                     fog = new Color(0.12f, 0.16f, 0.30f), fogDensity = 0.014f,
                     skyTop = new Color(0.05f, 0.07f, 0.17f), skyMiddle = new Color(0.12f, 0.17f, 0.34f), skyHorizon = new Color(0.27f, 0.34f, 0.54f),
-                    cloud = new Color(0.40f, 0.48f, 0.70f), cloudShade = new Color(0.15f, 0.19f, 0.36f), clouds = 0.45f, stars = 1, moons = 1, lanternIntensity = 2.6f, beamIntensity = 7f, fillIntensity = 1.5f,
+                    cloud = new Color(0.40f, 0.48f, 0.70f), cloudShade = new Color(0.15f, 0.19f, 0.36f), clouds = 0.45f, stars = 1, moons = 1, lanternIntensity = 2.6f, beamIntensity = 110f, fillIntensity = 1.5f,
                 };
 
                 var threads = new List<LineRenderer>();
@@ -295,7 +295,7 @@ namespace MemoryWeaver.EditorTools
                     line.enabled = false;
                     threads.Add(line);
                 }
-                stage.Bind(sun, sky, evening, night, _lanterns.ToArray(), _glass.ToArray(), threads.ToArray(), door.gameObject, _moonlight[0], _moonlight[1]);
+                stage.Bind(sun, sky, evening, night, _lanterns.ToArray(), threads.ToArray(), door.gameObject, _moonlight[0], _moonlight[1]);
 
                 Transform Mark(string name, float x, float y, float z, float yaw)
                 {
@@ -309,9 +309,16 @@ namespace MemoryWeaver.EditorTools
                 stage.titleCamera.LookAt(new Vector3(1.6f, 1.75f, 10));
                 stage.creatorPlayer = Mark("Creator Player", 18, ground, -9, 35);
                 stage.creatorCompanion = Mark("Creator Companion", 19.3f, ground, -9.6f, 330);
+                // The sun is behind the glade, and a face in the shade is hard to choose.
+                var key = Child<Light>(stage.creatorPlayer, "Key Light");
+                key.transform.localPosition = new Vector3(0.9f, 2.0f, 1.9f);
+                key.type = LightType.Point;
+                key.range = 6;
+                key.intensity = 3;
+                key.color = new Color(1, 0.90f, 0.80f);
                 stage.eveningPlayer = Mark("Evening Player", 0, ground, 22, 180);
                 stage.eveningCompanion = Mark("Evening Companion", 2.3f, ground, 15, 0);
-                stage.bench = Mark("Bench", -4, ground, 11.45f, 0);
+                stage.bench = Mark("Bench", -4, ground, 11.34f, 0);
                 stage.nightPlayer = Mark("Night Player", 0, ground, 17.5f, 180);
                 stage.nightCompanion = Mark("Night Companion", 1.5f, ground, 16.4f, -60);
                 stage.nightVillager = Mark("Night Villager", -2.6f, ground, 12.6f, 30);
@@ -332,11 +339,7 @@ namespace MemoryWeaver.EditorTools
 
             PlayerController BuildPlayer()
             {
-                var mover = _art.Character("Partner", new StandInArt.Look
-                {
-                    Height = 1.70f, Skin = Palette.Skin, Hair = Palette.DarkHair, Coat = Palette.Slate, Trim = Palette.Brass,
-                    Legs = Palette.Indigo, Boots = Palette.Leather, Modular = true, Sword = true,
-                });
+                var mover = _models.Partner("Partner");
                 var player = mover.gameObject.AddComponent<PlayerController>();
                 var trail = new GameObject("Sword Trail", typeof(MeshFilter), typeof(MeshRenderer)).AddComponent<SwordTrail>();
                 trail.GetComponent<MeshRenderer>().sharedMaterial = _glow;
@@ -347,11 +350,7 @@ namespace MemoryWeaver.EditorTools
 
             Companion BuildCompanion()
             {
-                var mover = _art.Character("Companion", new StandInArt.Look
-                {
-                    Height = 1.44f, LegShare = 0.49f, HeadSize = 0.265f, Width = 0.95f, Skin = Palette.Skin, Hair = Palette.Silver, Coat = Palette.Navy,
-                    Trim = Palette.Silver, Legs = Palette.Night, Boots = Palette.Leather, HairStyle = 4,
-                });
+                var mover = _models.Eren("Companion");
                 var companion = mover.gameObject.AddComponent<Companion>();
                 companion.Bind(Line(mover.transform, "Cast Thread", Palette.Thread, 20, true));
                 return companion;
@@ -359,13 +358,10 @@ namespace MemoryWeaver.EditorTools
 
             Mover BuildVillager(out GameObject tag)
             {
-                var mover = _art.Character("Villager", new StandInArt.Look
-                {
-                    Height = 1.76f, Width = 1.18f, Skin = Palette.Skin, Hair = Palette.BrownHair, Coat = Palette.Olive, Trim = Palette.Rust,
-                    Legs = Palette.Leather, Boots = Palette.Ink, HairStyle = 3,
-                });
-                var chest = mover.Figure.transform.Find("Hips/Chest");
-                tag = Model("SM_NameTag", chest, new Vector3(0, 0.06f, 0.165f), 0);
+                var mover = _models.Villager("Villager");
+                var body = mover.Figure.Body;
+                tag = Model("SM_NameTag", body[Bone.Chest], Vector3.zero, 0);
+                tag.transform.SetPositionAndRotation(body.transform.TransformPoint(new Vector3(0, 1.30f, 0.165f)), body.transform.rotation);
                 tag.name = "Name Tag";
                 tag.SetActive(false);
                 return mover;
@@ -373,28 +369,14 @@ namespace MemoryWeaver.EditorTools
 
             EnemyController BuildEnemy()
             {
-                var mover = _art.Character("Enemy", new StandInArt.Look
-                {
-                    Height = 2.12f, LegShare = 0.47f, ArmShare = 0.47f, HeadSize = 0.27f, Width = 0.84f, Hunch = 16, Swing = 0.5f, Face = false, Coated = false,
-                    Skin = Palette.Pale, Hair = Palette.Ink, Coat = Palette.Indigo, Trim = Palette.Night, Legs = Palette.Night, Boots = Palette.Night,
-                });
-                foreach (string part in new[] { "Coat", "Legs", "Boots", "Skin" })
-                {
-                    // Dark body against a dark room: a cold edge light keeps the silhouette readable.
-                    var material = _art.Toon("Enemy" + part, Color.white);
-                    material.SetFloat("_RimStrength", 1);
-                    material.SetColor("_RimColor", new Color(0.95f, 1.0f, 1.25f));
-                }
-                // It leaves no shadow on the ground.
-                foreach (var renderer in mover.GetComponentsInChildren<Renderer>()) renderer.shadowCastingMode = ShadowCastingMode.Off;
+                var mover = _models.Enemy("Enemy");
                 var enemy = mover.gameObject.AddComponent<EnemyController>();
                 var line = Child<WeakLine>(mover.Figure.transform, "Weak Line");
-                line.Bind(Line(line.transform, "Slash", Palette.Thread, 14, false), Line(line.transform, "Halo", Palette.Thread * 0.35f, 14, false));
-                var arm = mover.Figure.transform.Find("Hips/Chest/ArmL");
-                var mark = _art.Part(PrimitiveType.Capsule, arm, new Vector3(-0.02f, 0, 0.055f), new Vector3(0.035f, 0.12f, 0.03f),
-                    _art.Toon("Mark", Palette.Thread, 0, emission: Palette.Thread * 1.6f), new Vector3(0, 0, 38));
-                mark.name = "Shoulder Mark";
-                enemy.Bind(line, mark);
+                var edge = Line(line.transform, "Edge", new Color(0.09f, 0.07f, 0.20f), 14, true);
+                edge.sharedMaterial = Asset(StandIn + "/M_Ink.mat", () => new Material(Shader.Find("Universal Render Pipeline/Unlit")));
+                edge.sharedMaterial.SetColor("_BaseColor", edge.startColor);
+                line.Bind(mover.Figure, Line(line.transform, "Slash", Palette.Thread, 14, true), Line(line.transform, "Halo", Palette.Thread * 0.35f, 14, true), edge);
+                enemy.Bind(line);
                 return enemy;
             }
 
@@ -406,6 +388,7 @@ namespace MemoryWeaver.EditorTools
                 var main = Child<Camera>(root, "Main Camera");
                 main.gameObject.tag = "MainCamera";
                 main.gameObject.AddComponent<AudioListener>();
+                main.gameObject.AddComponent<RenderBudget>();
                 main.nearClipPlane = 0.1f;
                 main.farClipPlane = 220;
                 main.fieldOfView = 52;
@@ -514,15 +497,7 @@ namespace MemoryWeaver.EditorTools
 
             static T Child<T>(Transform parent, string name) where T : Component => Group(name, parent).gameObject.AddComponent<T>();
 
-            GameObject Model(string name, Transform parent, Vector3 at, float yaw)
-            {
-                var source = AssetDatabase.LoadAssetAtPath<GameObject>(Granary + name + ".fbx");
-                var model = (GameObject)PrefabUtility.InstantiatePrefab(source, parent);
-                model.transform.localPosition = at;
-                model.transform.localRotation = Quaternion.Euler(0, yaw, 0) * source.transform.localRotation;
-                foreach (var renderer in model.GetComponentsInChildren<Renderer>()) renderer.sharedMaterial = _palette;
-                return model;
-            }
+            GameObject Model(string name, Transform parent, Vector3 at, float yaw) => _models.Scenery(name, parent, at, yaw);
 
             static void Floor(Transform parent, Surface surface, Vector3 centre, Vector3 size, Vector3 angles = default) =>
                 Wall(parent, centre, size, angles).gameObject.AddComponent<Ground>().surface = surface;

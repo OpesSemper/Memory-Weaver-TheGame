@@ -9,6 +9,8 @@ Shader "MemoryWeaver/Toon"
         _DeepShadeColor ("Deep Shadow Tint", Color) = (0.36, 0.36, 0.58, 1)
         _RampThreshold ("Light Edge", Range(0, 1)) = 0.5
         _RampSoftness ("Light Edge Softness", Range(0.001, 0.3)) = 0.03
+        _Ambient ("Ambient Light", Range(0, 4)) = 1
+        _LightLimit ("Brightest Light", Range(0.5, 8)) = 8
         _RimColor ("Rim Color", Color) = (0.75, 0.80, 1, 1)
         _RimStrength ("Rim Strength", Range(0, 1)) = 0.25
         [HDR] _EmissionColor ("Emission", Color) = (0, 0, 0, 0)
@@ -29,7 +31,7 @@ Shader "MemoryWeaver/Toon"
     CBUFFER_START(UnityPerMaterial)
         float4 _BaseMap_ST;
         half4 _BaseColor, _ShadeColor, _DeepShadeColor, _RimColor, _EmissionColor, _OutlineColor, _VanishColor, _FlashColor;
-        half _RampThreshold, _RampSoftness, _RimStrength, _OutlineWidth, _OutlineFromBase, _Vanish, _Flash;
+        half _RampThreshold, _RampSoftness, _Ambient, _LightLimit, _RimStrength, _OutlineWidth, _OutlineFromBase, _Vanish, _Flash;
     CBUFFER_END
 
     float Hash(float3 p)
@@ -134,7 +136,7 @@ Shader "MemoryWeaver/Toon"
                 half3 shade = lerp(_ShadeColor.rgb, _DeepShadeColor.rgb, deep);
 
                 half3 ambient = SampleSH(n);
-                half3 color = albedo * (ambient * lerp(shade, 1.0, lit) + main.color * lit);
+                half3 light = ambient * _Ambient * lerp(shade, 1.0, lit) + main.color * lit;
 
                 #if defined(_ADDITIONAL_LIGHTS)
                 InputData inputData = (InputData)0;
@@ -144,16 +146,23 @@ Shader "MemoryWeaver/Toon"
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 uint pixelLightCount = GetAdditionalLightsCount();
                 LIGHT_LOOP_BEGIN(pixelLightCount)
-                    Light light = GetAdditionalLight(lightIndex, i.positionWS, half4(1, 1, 1, 1));
-                    half reach = light.distanceAttenuation * light.shadowAttenuation;
-                    half facing = smoothstep(0.42 - 0.05, 0.42 + 0.05, dot(n, light.direction) * 0.5 + 0.5);
+                    Light lamp = GetAdditionalLight(lightIndex, i.positionWS, half4(1, 1, 1, 1));
+                    half reach = lamp.distanceAttenuation * lamp.shadowAttenuation;
+                    half facing = smoothstep(0.42 - 0.05, 0.42 + 0.05, dot(n, lamp.direction) * 0.5 + 0.5);
+                    // The painted steps reach further than real light, so a lamp made for the scenery is too strong here.
+                    half3 tint = lamp.color / max(1.0, Max3(lamp.color.r, lamp.color.g, lamp.color.b) / 1.6);
                     // Painted steps with uneven edges, so lantern pools read as drawn light.
                     half level = sqrt(saturate(reach)) * 5.0;
                     level = max(level + (Noise(i.positionWS * float3(5.0, 1.6, 5.0)) - 0.5) * 0.5 * saturate(level), 0.0);
                     half steps = floor(level) + smoothstep(0.25, 0.75, frac(level));
-                    color += albedo * light.color * facing * lerp(level, steps, 0.6) * 0.2;
+                    light += tint * facing * lerp(level, steps, 0.6) * 0.2;
                 LIGHT_LOOP_END
                 #endif
+
+                // Several lights at once must not wash out a painted face.
+                half peak = Max3(light.r, light.g, light.b), knee = _LightLimit * 0.7, room = _LightLimit - knee;
+                if (peak > knee) light *= (knee + room * (1.0 - exp((knee - peak) / room))) / peak;
+                half3 color = albedo * light;
 
                 half rim = smoothstep(0.62, 0.70, 1.0 - saturate(dot(n, v))) * max(saturate(wrapped + 0.15), 0.35);
                 color += rim * _RimStrength * _RimColor.rgb * (ambient + main.color * 0.5);

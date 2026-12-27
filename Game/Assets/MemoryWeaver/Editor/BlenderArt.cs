@@ -1,0 +1,309 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+using MemoryWeaver.Game;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace MemoryWeaver.EditorTools
+{
+    /// <summary>Fits the models from Tools/Blender/anime to the game: skeletons for <see cref="Body"/> and materials by name.</summary>
+    sealed class BlenderArt
+    {
+        const string Characters = "Assets/MemoryWeaver/Art/Characters/", Granary = "Assets/MemoryWeaver/Art/Granary/";
+        const string Textures = "Assets/MemoryWeaver/Art/Textures/", Materials = "Assets/MemoryWeaver/Art/Materials";
+        /// <summary>The enemy stays on the developer's machine, like the story. The scene holds a stand-in for it.</summary>
+        const string LocalEnemy = "Assets/Local/Art/CH_Enemy.fbx", LocalMaterials = "Assets/Local/Art", LocalPrefab = "Assets/Local/Resources/" + EnemyResource + ".prefab";
+        public const string EnemyResource = "DemoArt/Enemy";
+
+        // Where the sword sits in the hand: see Tools/Blender/anime/README.md.
+        static readonly Vector3 GripPosition = new(-0.0306f, 0.0577f, -0.0035f);
+        static readonly Quaternion GripRotation = new(-0.9953f, -0.0233f, -0.0937f, 0.0110f);
+
+        static readonly Color SkinShade = Rgb(207, 181, 176), HairShade = Rgb(178, 173, 189), ClothShade = Rgb(178, 171, 189);
+
+        readonly ToonArt _toon = new(Materials);
+        readonly Dictionary<string, Material> _lit = new();
+
+        static Color Rgb(byte r, byte g, byte b) => new Color32(r, g, b, 255);
+
+        static Texture2D Texture(string name) => AssetDatabase.LoadAssetAtPath<Texture2D>(Textures + name + ".png");
+
+        // -------------------------------------------------------- characters
+
+        public Mover Partner(string name)
+        {
+            var mover = Character(name, 1.72f, Characters + "PC_Partner.fbx", new Fit { Foot = 0.1002f, Knee = 0.0651f, Sword = true });
+            Paint(mover.Figure.Body, (part, slot) => PeopleMaterial(name, part, slot, Color.white));
+            mover.gameObject.AddComponent<PartnerLook>().Bind(PartnerParts(mover.Figure.Body), PartnerTints(mover.Figure.Body));
+            return mover;
+        }
+
+        public Mover Eren(string name)
+        {
+            var mover = Character(name, 1.53f, Characters + "CH_Eren.fbx", new Fit { Foot = 0.10f, Knee = 0.055f });
+            Paint(mover.Figure.Body, (_, slot) => ErenMaterial(slot["Eren_".Length..]));
+            return mover;
+        }
+
+        public Mover Villager(string name)
+        {
+            var mover = Character(name, 1.76f, Characters + "CH_Villager.fbx", new Fit { Foot = 0.1025f, Knee = 0.0666f });
+            Paint(mover.Figure.Body, (part, slot) => PeopleMaterial(name, part, slot, slot switch
+            {
+                "Skin" => Rgb(232, 190, 158), "Hair" => Rgb(104, 70, 48), "Eye" => Rgb(122, 88, 58),
+                "ClothMain" => Rgb(112, 112, 74), "ClothTrim" => Rgb(142, 82, 56), _ => Color.white,
+            }));
+            return mover;
+        }
+
+        public Mover Enemy(string name)
+        {
+            var mover = Character(name, 1.98f, Characters + "CH_Villager.fbx", new Fit { Foot = 0.1025f, Knee = 0.0666f, Swing = 0.5f });
+            var dark = _toon.Toon("EnemyStandIn", Palette.Indigo);
+            Paint(mover.Figure.Body, (_, _) => dark);
+            HideShadow(mover.Figure.Body);
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(LocalEnemy)) SaveLocalEnemy();
+            mover.Figure.UseLocalBody(EnemyResource);
+            return mover;
+        }
+
+        void SaveLocalEnemy()
+        {
+            var body = Skeleton(LocalEnemy, null, new Fit { Foot = 0.085f, Knee = 0.05f, ArmsDown = 0.6f }, "_Cut");
+            var local = new ToonArt(LocalMaterials);
+            Paint(body, (_, slot) => slot switch
+            {
+                "Cut" => local.Toon("EnemyCut", Rgb(22, 20, 30), 0),
+                "Threads" => local.Toon("EnemyThreads", Color.white, 0, emission: Rgb(250, 251, 255)),
+                _ => local.Toon("EnemyBody", Rgb(246, 247, 250), 2.2f, shade: Rgb(201, 207, 224)),
+            });
+            HideShadow(body);
+            body.Mark.SetActive(false);
+            ToonArt.EnsureFolder(LocalPrefab[..LocalPrefab.LastIndexOf('/')]);
+            PrefabUtility.SaveAsPrefabAsset(body.gameObject, LocalPrefab);
+            UnityEngine.Object.DestroyImmediate(body.gameObject);
+        }
+
+        /// <summary>It leaves no shadow on the ground.</summary>
+        static void HideShadow(Body body)
+        {
+            foreach (var part in body.Renderers) part.shadowCastingMode = ShadowCastingMode.Off;
+        }
+
+        /// <summary>Heights of ankle and knee, and how far the arms hang down at rest, as in the Blender export scripts.</summary>
+        sealed class Fit
+        {
+            public float Foot, Knee, ArmsDown = 0.75f, Swing = 1;
+            public bool Sword;
+        }
+
+        Mover Character(string name, float height, string path, Fit fit)
+        {
+            var root = new GameObject(name) { layer = 2 };
+            var controller = root.AddComponent<CharacterController>();
+            controller.height = height;
+            controller.center = Vector3.up * (height / 2 + 0.02f);
+            controller.radius = 0.30f;
+            controller.stepOffset = 0.25f;
+            controller.skinWidth = 0.03f;
+            var mover = root.AddComponent<Mover>();
+            var visual = new GameObject("Visual").transform;
+            visual.SetParent(root.transform, false);
+            var figure = visual.gameObject.AddComponent<Figure>();
+            figure.Bind(Skeleton(path, visual, fit), fit.Swing);
+            mover.Bind(visual, figure);
+            return mover;
+        }
+
+        Body Skeleton(string path, Transform parent, Fit fit, string markSuffix = null)
+        {
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(path), parent);
+            var bones = new Transform[Body.BoneCount];
+            var poses = new Matrix4x4[Body.BoneCount];
+            foreach (var skin in model.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                // The rest pose is only certain in the bind poses; the file's own pose may be a frame of a clip.
+                var toModel = model.transform.worldToLocalMatrix * skin.transform.localToWorldMatrix;
+                var binds = skin.sharedMesh.bindposes;
+                for (int i = 0; i < binds.Length; i++)
+                {
+                    int bone = (int)Enum.Parse<Bone>(skin.bones[i].name.Replace("_", ""));
+                    bones[bone] = skin.bones[i];
+                    poses[bone] = toModel * binds[i].inverse;
+                }
+                // Room for a lunge or a raised blade, or the part is culled at the edge of the screen.
+                var bounds = skin.localBounds;
+                bounds.Expand(1.2f);
+                skin.localBounds = bounds;
+            }
+            int lost = Array.IndexOf(bones, null);
+            if (lost >= 0) throw new InvalidOperationException($"{path} has no bone {(Bone)lost}");
+
+            var rest = new Quaternion[Body.BoneCount];
+            for (int i = 0; i < bones.Length; i++)
+            {
+                bones[i].SetPositionAndRotation(model.transform.TransformPoint(poses[i].GetColumn(3)), model.transform.rotation * poses[i].rotation);
+                rest[i] = poses[i].rotation;
+            }
+            foreach (var (upper, fore, hand) in new[] { (Bone.UpperArmR, Bone.ForearmR, Bone.HandR), (Bone.UpperArmL, Bone.ForearmL, Bone.HandL) })
+            {
+                // Poses count from arms that hang down; the models rest with the arms a little out.
+                Vector3 At(Bone bone) => poses[(int)bone].GetColumn(3);
+                Quaternion Down(Bone from, Bone to) =>
+                    Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(At(to) - At(from), Vector3.down), fit.ArmsDown);
+                rest[(int)upper] = Down(upper, fore) * rest[(int)upper];
+                rest[(int)fore] = Down(fore, hand) * rest[(int)fore];
+                rest[(int)hand] = Down(fore, hand) * rest[(int)hand];
+            }
+
+            GameObject sword = null;
+            if (fit.Sword)
+            {
+                sword = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(Characters + "SM_Sword.fbx"), bones[(int)Bone.HandR]);
+                sword.transform.SetLocalPositionAndRotation(GripPosition, GripRotation);
+            }
+            var parts = model.GetComponentsInChildren<Renderer>();
+            var mark = markSuffix == null ? null : Array.Find(parts, part => part.name.EndsWith(markSuffix)).gameObject;
+            var body = model.AddComponent<Body>();
+            body.Bind(bones, rest, poses[(int)Bone.Hips].GetColumn(3), fit.Foot, fit.Knee, parts, sword, mark);
+            return body;
+        }
+
+        /// <summary>Gives every part the material that fits its name and the slot named in the file, without its M_.</summary>
+        static void Paint(Body body, Func<Renderer, string, Material> material)
+        {
+            foreach (var part in body.Renderers) part.sharedMaterials = part.sharedMaterials.Select(m => material(part, m.name["M_".Length..])).ToArray();
+        }
+
+        /// <summary>People built from the partner's parts share six slots. The colour of a slot tints a pale texture.</summary>
+        Material PeopleMaterial(string person, Renderer part, string slot, Color color)
+        {
+            // Brows, lashes and the mouth are drawn on the face already; a line around them would smear it.
+            bool isFace = part.name.Contains("_Face_");
+            var (texture, shade, outline) = slot switch
+            {
+                "Skin" => ("T_PC_Skin", SkinShade, 1.6f),
+                "Hair" => ("T_PC_Hair", HairShade, 1.6f),
+                "Eye" => ("T_PC_Iris", Color.white, 0f),
+                "Fixed" => ("T_PC_Fixed", ClothShade, 1.2f),
+                _ => ("T_PC_Cloth", ClothShade, 1.8f),
+            };
+            if (isFace && slot != "Skin") outline = 0;
+            return _toon.Toon(person + (isFace ? "Face" : "") + slot, color, outline, Texture(texture), shade: shade);
+        }
+
+        Material ErenMaterial(string part)
+        {
+            var skin = Rgb(252, 223, 206);
+            var (texture, color, shade, outline) = part switch
+            {
+                "Skin" => ("T_Eren_Face_D", Color.white, SkinShade, 1.4f),
+                "SkinNeck" => ("T_Eren_Neck_D", Color.white, SkinShade, 1.4f),
+                "SkinArm" => ("T_Eren_Arm_D", Color.white, SkinShade, 1.4f),
+                "SkinHand" => (null, skin, SkinShade, 1.4f),
+                "SkinInner" => (null, Rgb(214, 168, 150), SkinShade, 0f),
+                "Hair" => ("T_Eren_Hair_D", Color.white, HairShade, 1.6f),
+                "Trousers" => ("T_Eren_Leg_D", Color.white, ClothShade, 1.8f),
+                "Boot" => (null, Rgb(122, 95, 83), ClothShade, 1.8f),
+                "Sole" => (null, Rgb(86, 75, 69), ClothShade, 1.4f),
+                "Lace" => (null, Rgb(98, 74, 64), ClothShade, 0f),
+                _ => ($"T_Eren_{part}_D", Color.white, ClothShade, 1.6f),
+            };
+            return _toon.Toon("Eren" + part, color, outline, texture == null ? null : Texture(texture), shade: shade);
+        }
+
+        /// <summary>The outfit has one cut for each body, so it is part of that body's option.</summary>
+        static List<PartnerLook.Part> PartnerParts(Body body)
+        {
+            var parts = new List<PartnerLook.Part>();
+            foreach (var group in body.Renderers.Where(r => r.name.StartsWith("PC_")).GroupBy(r => r.name[..r.name.LastIndexOf('_')]))
+            {
+                string mesh = Regex.Replace(group.Key, @"^PC_Outfit_\d+_", "PC_Body_");
+                string category = mesh.Split('_')[1].ToLowerInvariant();
+                parts.Add(new PartnerLook.Part { category = category, mesh = mesh, objects = group.Select(r => r.gameObject).ToArray() });
+            }
+            return parts;
+        }
+
+        static List<PartnerLook.Tint> PartnerTints(Body body)
+        {
+            var worn = body.Renderers.Where(r => r.name.StartsWith("PC_")).ToArray();
+            return Enum.GetValues(typeof(PartnerLook.Slot)).Cast<PartnerLook.Slot>()
+                .Select(slot => new PartnerLook.Tint { slot = slot, renderers = worn.Where(r => r.name.EndsWith("_" + slot)).ToArray() }).ToList();
+        }
+
+        // -------------------------------------------------------- scenery
+
+        /// <summary>Places a model of the granary set with its painted materials.</summary>
+        public GameObject Scenery(string name, Transform parent, Vector3 at, float yaw)
+        {
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(Granary + name + ".fbx"), parent);
+            model.transform.SetLocalPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
+            foreach (var part in model.GetComponentsInChildren<Renderer>()) part.sharedMaterials = part.sharedMaterials.Select(m => Lit(m.name)).ToArray();
+            return model;
+        }
+
+        /// <param name="name">The name of the material in the Blender file.</param>
+        public Material Lit(string name)
+        {
+            if (_lit.TryGetValue(name, out var material)) return material;
+            string path = $"{Materials}/{name}.mat";
+            material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (!material)
+            {
+                material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                AssetDatabase.CreateAsset(material, path);
+            }
+            string texture = name.Replace("M_", "T_");
+            if (Texture(texture + "_D"))
+            {
+                material.SetTexture("_BaseMap", Texture(texture + "_D"));
+                material.SetTexture("_BumpMap", Texture(texture + "_N"));
+                material.SetTexture("_MetallicGlossMap", Texture(texture + "_M"));
+                material.SetTexture("_OcclusionMap", Texture(texture + "_M"));
+                material.SetFloat("_Smoothness", 1);
+                foreach (string word in new[] { "_NORMALMAP", "_METALLICSPECGLOSSMAP", "_OCCLUSIONMAP" }) material.EnableKeyword(word);
+            }
+            else
+            {
+                var (color, metallic, smoothness) = name switch
+                {
+                    "M_Lantern_Iron" => (Rgb(92, 84, 82), 0.9f, 0.58f),
+                    "M_Lantern_Brass" => (Rgb(214, 160, 84), 1f, 0.72f),
+                    "M_LanternGlass" => (Rgb(255, 205, 118).WithAlpha(0.45f), 0f, 0.8f),
+                    "M_LanternFlame" => (Rgb(255, 250, 222), 0f, 0f),
+                    "M_Granary_Cord" => (Rgb(150, 104, 62), 0f, 0.1f),
+                    "M_NameTag" => (Rgb(214, 176, 124), 0f, 0.3f),
+                    "M_NameTag_Ink" => (Rgb(74, 46, 38), 0f, 0.2f),
+                    _ => throw new InvalidOperationException("No colour for " + name),
+                };
+                material.SetColor("_BaseColor", color);
+                material.SetFloat("_Metallic", metallic);
+                material.SetFloat("_Smoothness", smoothness);
+                if (name is "M_LanternGlass" or "M_LanternFlame")
+                {
+                    material.EnableKeyword("_EMISSION");
+                    material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                    material.SetColor("_EmissionColor", color);
+                }
+                if (color.a < 1) MakeTransparent(material);
+            }
+            EditorUtility.SetDirty(material);
+            return _lit[name] = material;
+        }
+
+        static void MakeTransparent(Material material)
+        {
+            material.SetFloat("_Surface", 1);
+            material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            material.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            material.SetFloat("_ZWrite", 0);
+            material.SetOverrideTag("RenderType", "Transparent");
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            material.renderQueue = (int)RenderQueue.Transparent;
+        }
+    }
+}
