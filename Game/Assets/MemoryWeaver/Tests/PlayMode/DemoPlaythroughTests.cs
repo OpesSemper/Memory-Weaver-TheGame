@@ -50,6 +50,16 @@ namespace MemoryWeaver.Tests
             Assert.That(_director.Encounter.PlayerForgotten, Is.False);
         }
 
+        [UnityTest, Timeout(120000)]
+        public IEnumerator KeyboardAndMouseWork()
+        {
+            if (Application.isBatchMode) Assert.Ignore("Menu clicks need a focused window. Run the pilot build with -inputcheck.");
+            Object.Destroy(_pilot.gameObject);
+            var check = new GameObject("Input Check").AddComponent<DemoInputCheck>();
+            yield return WaitUntil(() => check.IsDone, 110);
+            Assert.That(check.Failures, Is.Empty);
+        }
+
         [UnityTest, Timeout(60000)]
         public IEnumerator PickedCharacterIsShownAndKept()
         {

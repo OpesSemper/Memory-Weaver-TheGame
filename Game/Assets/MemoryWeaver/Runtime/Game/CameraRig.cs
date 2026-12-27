@@ -7,6 +7,8 @@ namespace MemoryWeaver.Game
     [DefaultExecutionOrder(100)]
     public sealed class CameraRig : MonoBehaviour
     {
+        const float FarthestTalk = 6;
+
         [SerializeField] Transform pivot;
         [SerializeField] CinemachineCamera playCamera;
         [SerializeField] CinemachineCamera talkCamera;
@@ -65,7 +67,26 @@ namespace MemoryWeaver.Game
             // With a wall behind the listener, look from beside them instead.
             Vector3 position = room > 0.9f ? head + toCamera * Mathf.Min(1, room / toCamera.magnitude)
                 : head + forward * 0.35f + Vector3.up * 0.1f;
-            Shot(position, speaker + Vector3.up * (speakerHeight * 0.84f));
+            Vector3 face = speaker + Vector3.up * (speakerHeight * 0.84f);
+            Vector3 view = position - face;
+            if (view.magnitude > FarthestTalk || Room(face, view) < view.magnitude - 0.1f) position = InFrontOf(face, -forward);
+            Shot(position, face);
+        }
+
+        /// <summary>For a speaker who is far away or behind a wall: the most open spot around their face.</summary>
+        static Vector3 InFrontOf(Vector3 face, Vector3 facing)
+        {
+            Vector3 best = face + facing;
+            float most = 0;
+            foreach (float angle in new[] { 25f, -25f, 60f, -60f, 100f, -100f, 150f })
+            {
+                Vector3 offset = Quaternion.Euler(0, angle, 0) * facing * 2.4f + Vector3.up * 0.15f;
+                float room = Room(face, offset);
+                if (room <= most + 0.2f) continue;
+                most = room;
+                best = face + offset * Mathf.Min(1, room / offset.magnitude);
+            }
+            return best;
         }
 
         /// <summary>How far the camera can move from a point before it meets a wall or the scenery.</summary>

@@ -21,6 +21,7 @@ namespace MemoryWeaver.Tests
             pilot.LastChoice = int.Parse(arguments[at + 2]);
             pilot.Patience = float.Parse(arguments[at + 3], System.Globalization.CultureInfo.InvariantCulture);
             pilot._startMode = Enum.Parse<StartMode>(arguments[at + 1]);
+            pilot.gameObject.AddComponent<DemoMeter>();
         }
 
         StartMode? _startMode;
@@ -60,7 +61,8 @@ namespace MemoryWeaver.Tests
         System.Collections.IEnumerator StartSoon(StartMode mode)
         {
             yield return new WaitForSeconds(2);
-            _director.Hud.RequestStart(mode);
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-settings") >= 0) _director.Hud.ShowPause(true, fromTitle: true);
+            else _director.Hud.RequestStart(mode);
         }
 
         void Update()

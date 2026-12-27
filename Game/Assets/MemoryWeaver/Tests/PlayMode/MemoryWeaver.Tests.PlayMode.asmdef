@@ -1,7 +1,7 @@
 {
   "name": "MemoryWeaver.Tests.PlayMode",
   "rootNamespace": "MemoryWeaver.Tests",
-  "references": ["MemoryWeaver.Combat", "MemoryWeaver.Story", "MemoryWeaver.Game", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+  "references": ["MemoryWeaver.Combat", "MemoryWeaver.Story", "MemoryWeaver.Game", "Unity.InputSystem", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
   "includePlatforms": [],
   "overrideReferences": true,
   "precompiledReferences": ["nunit.framework.dll"],

@@ -422,10 +422,10 @@ namespace MemoryWeaver.EditorTools
                 play.Lens.NearClipPlane = 0.1f;
                 play.Lens.FarClipPlane = 220;
                 var follow = play.gameObject.AddComponent<CinemachineThirdPersonFollow>();
-                follow.ShoulderOffset = new Vector3(0.45f, 0.15f, 0);
+                follow.ShoulderOffset = new Vector3(0.80f, 0.15f, 0);
                 follow.VerticalArmLength = 0.2f;
                 follow.CameraSide = 1;
-                follow.CameraDistance = 4.4f;
+                follow.CameraDistance = 4.8f;
                 follow.Damping = new Vector3(0.05f, 0.12f, 0.08f);
                 var obstacles = follow.AvoidObstacles;
                 obstacles.Enabled = true;

@@ -85,3 +85,8 @@ crashlytics-build.properties
 /[Aa]ssets/[Ll]ocal.meta
 /[Aa]ssets/[Ss]treamingAssets/[Ll]ocal/
 /[Aa]ssets/[Ss]treamingAssets/[Ll]ocal.meta
+
+# Written by the performance test package on every test run and test build
+/[Aa]ssets/Resources/PerformanceTestRun*.json
+/[Aa]ssets/Resources/PerformanceTestRun*.json.meta
+/[Aa]ssets/Resources.meta

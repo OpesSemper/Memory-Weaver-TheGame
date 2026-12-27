@@ -57,9 +57,10 @@ namespace MemoryWeaver.Game
             StartCoroutine(HudFont.Apply(screen, _root));
             BuildCombat();
             BuildDialogue();
-            _modal = Add(_root, "fill", "shade", "center");
             _fade = Add(_root, "fill");
             _fade.pickingMode = PickingMode.Ignore;
+            // Above the fade, which stays half dark behind the ending menu.
+            _modal = Add(_root, "fill", "shade", "center");
             BuildTitle();
             _pause = Add(_root, "fill", "shade", "center");
             _debug = Text(_root, "", "debug");
@@ -357,7 +358,7 @@ namespace MemoryWeaver.Game
             var ring = Add(_modal, "ring");
             var text = Text(ring, "", "ring-text");
             var moving = Add(ring, "ring-moving");
-            Text(_modal, "กดเมื่อวงสีขาวทับวงสีทอง", "hint");
+            Text(_modal, "กดเมื่อวงสีขาวทับวงสีทอง", "hint").AddToClassList("hint--below-ring");
             foreach (string result in results)
             {
                 text.text = "";

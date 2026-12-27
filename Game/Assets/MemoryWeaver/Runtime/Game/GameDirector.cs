@@ -450,7 +450,8 @@ namespace MemoryWeaver.Game
             {
                 cameraRig.EndTalk();
                 Vector3 toEnemy = Flat(enemy.Mover.Position - player.Mover.Position);
-                cameraRig.SetAngles(Quaternion.LookRotation(toEnemy).eulerAngles.y, 9);
+                // High enough to see the enemy over the player's shoulder.
+                cameraRig.SetAngles(Quaternion.LookRotation(toEnemy).eulerAngles.y, 17);
                 player.Mover.FaceNow(toEnemy);
                 hud.ShowPlayerPlate(_playerName);
                 hud.ShowEnemyPlate(Label("enemy"));
