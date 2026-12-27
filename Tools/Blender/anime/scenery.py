@@ -35,8 +35,8 @@ def pbr(name, tex=None, color=(255, 255, 255), metallic=0.0, rough=0.5, bump=1.0
     return m
 
 
-def emit(name, color, strength=1.0, tex=None):
-    """Flat glow. With tex it is additive."""
+def emit(name, color, strength=1.0, tex=None, cover=1.0):
+    """Flat glow. With tex it is additive. cover below 1 lets what is behind show through."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
@@ -51,6 +51,11 @@ def emit(name, color, strength=1.0, tex=None):
         s.inputs[1].default_value = strength
         L(t.outputs[0], s.inputs[0]); L(s.outputs[0], em.inputs[1])
         L(em.outputs[0], add.inputs[0]); L(tr.outputs[0], add.inputs[1]); L(add.outputs[0], out.inputs[0])
+        m.surface_render_method = "BLENDED"
+    elif cover < 1:
+        tr, mix = N("ShaderNodeBsdfTransparent"), N("ShaderNodeMixShader")
+        mix.inputs[0].default_value = cover
+        L(tr.outputs[0], mix.inputs[1]); L(em.outputs[0], mix.inputs[2]); L(mix.outputs[0], out.inputs[0])
         m.surface_render_method = "BLENDED"
     else:
         L(em.outputs[0], out.inputs[0])
@@ -170,7 +175,8 @@ def lathe(prof, at, n=28):
     return p
 
 
-def lantern(at, iron, brass):
+def lantern(at, iron, brass, front=.06, cover=1.0):
+    """front moves the flame out toward the camera for a picture; the game's lantern has it inside see-through glass."""
     lathe([(.062, -.155), (.068, -.150), (.068, -.122), (.056, -.112), (.050, -.100), (.050, -.092)], at).build("SM_Lantern_Base", iron, outline=0)
     lathe([(.030, -.094), (.034, -.090), (.034, -.078), (.016, -.070)], at).build("SM_Lantern_Burner", brass, outline=0)
     lathe([(.092, .066), (.090, .074), (.050, .100), (.036, .104), (.036, .122), (.026, .130), (.010, .134)], at).build("SM_Lantern_Hood", iron, outline=0)
@@ -181,7 +187,8 @@ def lantern(at, iron, brass):
         mw.tube(p, pts, [(.0045, .0045)] * 5, sides=6, front=(math.cos(a), math.sin(a), .01))
     hook = at + Vector((0, 0, .235))
     pts = [at + Vector((.058 * math.cos(t), 0, .118 + .108 * math.sin(t))) for t in [math.pi * k / 12 for k in range(13)]]
-    mw.tube(p, pts, [(.004, .004)] * 13, sides=6)
+    pts = [at + Vector((.058, 0, .088)), *pts, at + Vector((-.058, 0, .088))]     # both ends reach the hood
+    mw.tube(p, pts, [(.004, .004)] * 15, sides=6)
     p.build("SM_Lantern_Wires", iron, outline=0)
     q = mw.Part()                                         # wall bracket
     mw.tube(q, [hook + Vector((0, y, z)) for y, z in ((-.004, .022), (-.026, .010), (-.018, -.012), (.006, -.012), (.03, .012), (.12, .030), (.29, .030))],
@@ -189,8 +196,8 @@ def lantern(at, iron, brass):
     mw.tube(q, [hook + Vector((0, .30, -.13)), hook + Vector((0, .12, .02))], [(.007, .007)] * 2, sides=8, front=(1, .01, 0))
     q.build("SM_Lantern_Bracket", iron, outline=0)
     beam("SM_Lantern_Plate", hook + Vector((0, .315, -.17)), hook + Vector((0, .315, .09)), .085, .022, iron, up=(0, 1, 0), wobble=0)
-    lathe([(.030, -.088), (.052, -.055), (.057, -.02), (.046, .025), (.036, .066)], at).build("SM_Lantern_Glass", emit("M_LanternGlass", (255, 205, 118), 1.0), outline=0)
-    return lathe([(.004, -.070), (.016, -.050), (.017, -.035), (.009, -.005), (.001, .022)], at - Vector((0, .06, 0))).build("SM_Lantern_Flame", emit("M_LanternFlame", (255, 250, 222), 1.3), outline=0)
+    lathe([(.030, -.088), (.052, -.055), (.057, -.02), (.046, .025), (.036, .066)], at).build("SM_Lantern_Glass", emit("M_LanternGlass", (255, 205, 118), 1.0, cover=cover), outline=0)
+    return lathe([(.004, -.070), (.016, -.050), (.017, -.035), (.009, -.005), (.001, .022)], at - Vector((0, front, 0))).build("SM_Lantern_Flame", emit("M_LanternFlame", (255, 250, 222), 1.3), outline=0)
 
 
 def card(name, at, cam, size, mat):

@@ -212,7 +212,7 @@ def lantern(M):
     """SM_Lantern origin under the base, no bracket"""
     at = Vector((0, 0, .155))
     keep = set(bpy.context.scene.objects)
-    sc.lantern(at, M["Iron"], M["Brass"])
+    sc.lantern(at, M["Iron"], M["Brass"], front=0, cover=.45)
     for o in list(bpy.context.scene.objects):
         if o not in keep and o.name.startswith(("SM_Lantern_Bracket", "SM_Lantern_Plate")):
             bpy.data.objects.remove(o)
