@@ -8,6 +8,7 @@ import os
 
 import bpy
 from mathutils import Vector
+from mathutils.kdtree import KDTree
 
 TEX = ""   # texture folder, set by the build script
 
@@ -38,6 +39,7 @@ class Part:
     def __init__(self):
         self.v, self.f, self.uv, self.uv2 = [], [], [], []
         self.ink = {}   # vertex index -> outline width factor, 1 where absent
+        self.zone = {}  # vertex index -> number the rig reads to tell limbs from trunk, 0 where absent
 
     def grid(self, rows, closed=True, vs=None, cap0=False, cap1=False, flip=False, uv_fn=None):
         """rows: rings of equal length. closed joins each ring's end to its start."""
@@ -74,7 +76,8 @@ class Part:
             self.uv2 += [u[::-1] for u in self.uv2]
         return self
 
-    def build(self, name, mat, thickness=0.0, outline=0.002, normals=None, weld=True, line=None):
+    def build(self, name, mat, thickness=0.0, outline=0.002, normals=None, weld=True, line=None, keep=1.0):
+        """keep below 1 thins the triangles for the game; the full mesh still supplies the shading normals."""
         me = bpy.data.meshes.new(name)
         me.from_pydata(self.v, [], self.f)
         for layer, data in (("UVMap", self.uv), ("UV2", self.uv2)):
@@ -85,6 +88,9 @@ class Part:
         if self.ink:
             at = me.attributes.new("ink", "FLOAT", "POINT")
             at.data.foreach_set("value", [self.ink.get(i, 1.0) for i in range(len(self.v))])
+        if self.zone:
+            at = me.attributes.new("zone", "FLOAT", "POINT")
+            at.data.foreach_set("value", [float(self.zone.get(i, 0)) for i in range(len(self.v))])
         me.materials.append(mat)
         me.shade_smooth()
         ob = bpy.data.objects.new(name, me)
@@ -96,11 +102,25 @@ class Part:
             m = ob.modifiers.new("Thick", "SOLIDIFY")
             m.thickness, m.offset = thickness, -1
         apply_modifiers(ob)
+        full = None
+        if keep < 1:
+            full = [(v.co.copy(), v.normal.copy()) for v in ob.data.vertices]
+            m = ob.modifiers.new("Thin", "DECIMATE")
+            m.ratio, m.use_symmetry, m.symmetry_axis = keep, min(x for x, _, _ in self.v) < -1e-4, "X"
+            apply_modifiers(ob)
         if outline:
             hull(ob, outline, line or (38, 30, 32))
         if normals:
             me = ob.data
             me.normals_split_custom_set_from_vertices([normals(v.co, v.normal).normalized() for v in me.vertices])
+        elif full:
+            tree = KDTree(len(full))
+            for i, (co, _) in enumerate(full):
+                tree.insert(co, i)
+            tree.balance()
+            me = ob.data
+            me.normals_split_custom_set_from_vertices(
+                [next((full[i][1] for _, i, _ in tree.find_n(v.co, 6) if full[i][1].dot(v.normal) > .5), v.normal) for v in me.vertices])
         return ob
 
 
@@ -158,7 +178,7 @@ def image(name, data=False):
 
 def toon(name, base=None, shade=(128, 128, 128), tex=None, mask=None, band=None, gloss=0.0, threshold=0.36,
          ambient=None, light=None, soft=0.015, cast=False, deep=None, glow=None,
-         soften=0.0, falloff=None):
+         soften=0.0, falloff=None, tint=False):
     """Two-step cel material. shade is the drawn shadow colour of the lit base, not a multiplier.
 
     Characters shade from N.L and painted masks only (cast=False), which keeps shadow edges as clean as a
@@ -166,6 +186,7 @@ def toon(name, base=None, shade=(128, 128, 128), tex=None, mask=None, band=None,
     deep adds a third, darker tone where the surface turns far from the key. glow tints a thin band along the
     edge of the shadow, the warm line that skin gets in illustration. soften (0..1) weakens the shadow, for faces.
     falloff multiplies the lit colour gradually toward the shadow edge, so large lit areas are not one flat tone.
+    tint multiplies a near-white texture by base, for colours the player picks.
     """
     m = bpy.data.materials.new(name)
     m["face"] = soften > 0
@@ -229,7 +250,7 @@ def toon(name, base=None, shade=(128, 128, 128), tex=None, mask=None, band=None,
     if tex:
         t = N("ShaderNodeTexImage")
         t.image = image(tex)
-        col = t.outputs[0]
+        col = mix(1.0, t.outputs[0], (*srgb(base), 1), "MULTIPLY") if tint else t.outputs[0]
         ratio = tuple(s / b for s, b in zip(srgb(shade), srgb(base)))
         dark = mix(1.0, col, (*ratio, 1), "MULTIPLY")
     else:

@@ -1,0 +1,252 @@
+"""Skeleton, clips and FBX export shared by every character.
+
+Poses use the game's own convention (Game/Assets/MemoryWeaver/Runtime/Game/Poses.cs): thirteen joints, Unity Euler
+angles, limbs that hang straight down at zero. That way a pose tuned in the game can be pasted here and the other way
+round. This module adds what the coded poses leave out: feet that stay flat and on the floor, a bending spine and neck.
+"""
+import math
+
+import bpy
+from mathutils import Matrix, Quaternion, Vector
+
+FPS = 60
+P = Matrix(((-1, 0, 0), (0, 0, -1), (0, 1, 0)))      # Unity axes (x right, y up, z forward) to Blender's, facing -Y
+JOINTS = {"Hips": None, "Chest": "Hips", "Head": "Chest", "ArmR": "Chest", "ForeR": "ArmR", "HandR": "ForeR", "ArmL": "Chest", "ForeL": "ArmL",
+          "HandL": "ForeL", "LegR": "Hips", "ShinR": "LegR", "LegL": "Hips", "ShinL": "LegL"}
+BONE = {"ArmR": "UpperArm_R", "ForeR": "Forearm_R", "HandR": "Hand_R", "ArmL": "UpperArm_L", "ForeL": "Forearm_L", "HandL": "Hand_L",
+        "LegR": "Thigh_R", "ShinR": "Shin_R", "LegL": "Thigh_L", "ShinL": "Shin_L", "Hips": "Hips", "Chest": "Chest", "Head": "Head"}
+
+
+def smooth(t):
+    t = min(max(t, 0.0), 1.0)
+    return t * t * (3 - 2 * t)
+
+
+# ---------------------------------------------------------------- skeleton
+def skeleton(name, spine, limbs):
+    """spine: (bone, parent, head, tail). limbs: (bone, parent, head, tail) of the left side (+X); the right is mirrored."""
+    arm = bpy.data.armatures.new(name)
+    ob = bpy.data.objects.new(name, arm)
+    bpy.context.scene.collection.objects.link(ob)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.mode_set(mode="EDIT")
+    paired = {l[0] for l in limbs}
+    spec = list(spine)
+    for side, m in (("_L", 1), ("_R", -1)):
+        for n, p, h, t in limbs:
+            spec.append((n + side, p + side if p in paired else p, (h[0] * m, h[1], h[2]), (t[0] * m, t[1], t[2])))
+    for n, p, h, t in spec:
+        b = arm.edit_bones.new(n)
+        b.head, b.tail = h, t
+        b.parent = arm.edit_bones[p] if p else None
+    bpy.ops.object.mode_set(mode="OBJECT")
+    return ob
+
+
+def bind(rig, obs, weights):
+    """weights(object, vertex, zone) gives {bone: weight}. zone is the value the build script stored, 0 where it stored none."""
+    for o in obs:
+        zone = o.data.attributes.get("zone")
+        groups = {}
+        for v in o.data.vertices:
+            w = {n: x for n, x in weights(o, v.co, round(zone.data[v.index].value) if zone else 0).items() if x > .004}
+            total = sum(w.values())
+            for n, x in w.items():
+                groups.setdefault(n, []).append((v.index, x / total))
+        for n, vs in groups.items():
+            g = o.vertex_groups.new(name=n)
+            for i, x in vs:
+                g.add([i], x, "REPLACE")
+        for x in (o, *o.children):
+            if x is not o:
+                for n in groups:            # the preview outline moves with its mesh: same vertices in the same order
+                    g = x.vertex_groups.new(name=n)
+                    for i, w in groups[n]:
+                        g.add([i], w, "REPLACE")
+            x.modifiers.new("Rig", "ARMATURE").object = rig
+
+
+def ramp(x, a, b):
+    return smooth((x - a) / (b - a))
+
+
+# ---------------------------------------------------------------- poses
+def euler(x, y, z):
+    """Unity's Quaternion.Euler as a matrix in Unity's axes."""
+    x, y, z = (math.radians(a) for a in (x, y, z))
+    return Matrix.Rotation(y, 3, "Y") @ Matrix.Rotation(x, 3, "X") @ Matrix.Rotation(z, 3, "Z")
+
+
+def pose(hip=(0, 0, 0), **joints):
+    """hip is an offset in leg lengths (right, up, forward). Joints that are not named keep the pose underneath."""
+    return Vector(hip), {j: euler(*a).to_quaternion() for j, a in joints.items()}
+
+
+def over(base, top):
+    """top laid over base."""
+    return top[0], {**base[1], **top[1]}
+
+
+def turn(p, joint, x, y=0.0, z=0.0):
+    p[1][joint] = p[1].get(joint, Quaternion()) @ euler(x, y, z).to_quaternion()
+
+
+def mix(a, b, t):
+    q = {}
+    for j in {**a[1], **b[1]}:
+        q[j] = a[1].get(j, Quaternion()).slerp(b[1].get(j, Quaternion()), t)
+    return a[0].lerp(b[0], t), q
+
+
+def keyed(base, *keys):
+    """A clip from (time in seconds, pose) keys over a base pose, eased between keys."""
+    keys = [(t, over(base, p)) for t, p in keys]
+
+    def at(time):
+        for (t0, a), (t1, b) in zip(keys, keys[1:]):
+            if time <= t1:
+                return mix(a, b, smooth((time - t0) / max(t1 - t0, 1e-6)))
+        return keys[-1][1]
+    return at
+
+
+class Mover:
+    """Turns poses into bone keys on one skeleton."""
+
+    def __init__(self, rig, arms_down=.75, foot=.10, knee=.065):
+        self.rig, self.foot, self.knee = rig, foot, knee
+        self.bones = rig.data.bones
+        self.rest = {b.name: b.matrix_local.to_3x3() for b in self.bones}
+        self.head = {b.name: b.head_local.copy() for b in self.bones}
+        self.leg = self.head["Hips"].z
+        self.align = {}
+        for side in "LR":
+            for n in ("UpperArm_", "Forearm_", "Hand_"):
+                n += side
+                d = (self.bones[n].tail_local - self.bones[n].head_local).normalized()
+                self.align[n] = Quaternion().slerp(d.rotation_difference(Vector((0, 0, -1))), arms_down).to_matrix()
+
+    def solve(self, p, grounded=True, drop=9.0):
+        """World rotation per bone and the offset of the hips. drop limits how far, in leg lengths, the hips may sink
+        to reach the floor: past it both feet leave the ground, which is the airborne part of a run."""
+        hip, q = p
+        F = {}
+        for j, parent in JOINTS.items():
+            local = P @ q.get(j, Quaternion()).to_matrix() @ P.transposed()
+            F[j] = (F[parent] if parent else Matrix.Identity(3)) @ local
+        half = lambda j: (P @ Quaternion().slerp(q.get(j, Quaternion()), .5).to_matrix() @ P.transposed())      # noqa: E731
+        turned = {BONE[j]: m @ self.align.get(BONE[j], Matrix.Identity(3)) for j, m in F.items()}
+        turned["Spine"], turned["Neck"] = F["Hips"] @ half("Chest"), F["Chest"] @ half("Head")
+        G = {n: m @ self.rest[n] for n, m in turned.items()}
+        offset = Vector((-hip.x, -hip.z, hip.y)) * self.leg
+        place = self.positions(G, offset)
+        if grounded:
+            # the lowest of ankles and knees rests on the floor, whatever the hips were asked to do
+            low = min(min(place["Foot_" + s].z - self.foot, place["Shin_" + s].z - self.knee) for s in "LR")
+            low = min(low, offset.z + drop * self.leg)
+            offset.z -= low
+            for v in place.values():
+                v.z -= low
+        for s in "LR":
+            lift = max(0.0, place["Foot_" + s].z - self.foot)
+            f = turned["Shin_" + s] @ Vector((0, -1, 0))
+            yaw = math.atan2(f.x, -f.y) if f.xy.length > .25 else 0.0
+            down = math.radians(62) * smooth(lift / .40)      # toes trail when the foot is off the floor
+            G["Foot_" + s] = Matrix.Rotation(yaw, 3, "Z") @ Matrix.Rotation(down, 3, "X") @ self.rest["Foot_" + s]
+        return G, offset
+
+    def positions(self, G, offset):
+        out = {}
+        for b in self.bones:
+            if b.parent is None:
+                out[b.name] = self.head[b.name] + offset
+            elif b.parent.name in G:
+                a = b.parent.name
+                out[b.name] = out[a] + G[a] @ self.rest[a].transposed() @ (self.head[b.name] - self.head[a])
+        return out
+
+    def key(self, p, frame, last, grounded=True, drop=9.0):
+        G, offset = self.solve(p, grounded, drop)
+        for b in self.bones:
+            if b.name not in G:
+                continue
+            pb = self.rig.pose.bones[b.name]
+            local = self.rest[b.name] if b.parent is None else self.rest[b.parent.name].transposed() @ self.rest[b.name]
+            now = G[b.name] if b.parent is None else G[b.parent.name].transposed() @ G[b.name]
+            q = (local.transposed() @ now).to_quaternion()
+            if b.name in last and last[b.name].dot(q) < 0:
+                q.negate()
+            last[b.name] = q.copy()
+            pb.rotation_mode, pb.rotation_quaternion = "QUATERNION", q
+            pb.keyframe_insert("rotation_quaternion", frame=frame)
+            if b.parent is None:
+                pb.location = self.rest[b.name].transposed() @ offset
+                pb.keyframe_insert("location", frame=frame)
+
+    def clip(self, name, frames, at, grounded=True, loop=False, drop=9.0):
+        """at(time in seconds) gives a pose. A loop repeats its first pose on the last frame."""
+        self.rig.animation_data_create()
+        act = bpy.data.actions.new(name)
+        self.rig.animation_data.action = act
+        last = {}
+        for f in range(frames + 1):
+            self.key(at((f % frames if loop else f) / FPS), f, last, grounded, drop)
+        act.use_fake_user = True
+        act.use_frame_range, act.frame_start, act.frame_end = True, 0, frames
+        self.rig.animation_data.action = None
+        return act
+
+
+def gait(stance, frames, run, arms=1.0, sword=True):
+    """A walk (run=0) or run (run=1) cycle of the given length, over a stance."""
+    def at(time):
+        a = 2 * math.pi * time * FPS / frames
+        s, c = math.sin(a), math.cos(a)
+        hip, q = stance
+        p = (hip.copy(), {j: r.copy() for j, r in q.items()})
+        swing = 25 + 21 * run
+        for side, k in (("R", 1), ("L", -1)):
+            p[1]["Leg" + side] = euler(-k * s * swing - 6 * run, 0, 0).to_quaternion()
+            p[1]["Shin" + side] = euler(max(0, k * c) * (42 + 46 * run) + 7 + 5 * run, 0, 0).to_quaternion()
+        turn(p, "ArmL", -s * swing * .95 * arms)
+        turn(p, "ArmR", s * swing * (.50 if sword else .95) * arms)
+        turn(p, "ForeL", -(12 + 52 * run) * arms)
+        turn(p, "ForeR", -(8 + (22 if sword else 52) * run) * arms)
+        turn(p, "Hips", 0, -s * (4 + 5 * run), c * 1.5)
+        turn(p, "Chest", 2 + 11 * run, s * (8 + 8 * run), 0)
+        turn(p, "Head", -(1 + 7 * run), -s * (4 + 3 * run), 0)
+        return p
+    return at
+
+
+def breathing(stance, frames, sway=1.0):
+    """An idle loop: slow breath through the chest and arms, a slight drift of the head."""
+    def at(time):
+        a = 2 * math.pi * time * FPS / frames
+        b, late = math.sin(a), math.sin(a - .7)
+        p = (stance[0].copy(), {j: r.copy() for j, r in stance[1].items()})
+        turn(p, "Chest", 1.3 * b * sway)
+        turn(p, "Head", -.9 * late * sway, 1.6 * math.sin(a + 1) * sway)
+        for side, k in (("R", 1), ("L", -1)):
+            turn(p, "Arm" + side, .8 * late * sway, 0, k * 1.5 * b * sway)
+            turn(p, "Fore" + side, -1.6 * late * sway)
+        return p
+    return at
+
+
+# ---------------------------------------------------------------- export
+def export(path, rig, obs, root=None):
+    """One FBX with the armature, its meshes and every action as a take. The preview outlines are left out."""
+    bpy.ops.object.select_all(action="DESELECT")
+    keep = [rig, *obs] if rig else list(obs)
+    for o in keep:
+        world = o.matrix_world.copy()
+        o.parent = rig if rig and o is not rig else None
+        o.matrix_world = world
+        o.hide_render = o.hide_viewport = False
+        o.select_set(True)
+    bpy.ops.export_scene.fbx(
+        filepath=path, use_selection=True, object_types={"ARMATURE", "MESH"}, axis_forward="-Z", axis_up="Y", apply_unit_scale=True,
+        apply_scale_options="FBX_SCALE_ALL", use_mesh_modifiers=False, mesh_smooth_type="OFF", use_tspace=False, add_leaf_bones=False,
+        use_armature_deform_only=False, bake_anim=bool(rig), bake_anim_use_all_actions=True, bake_anim_use_nla_strips=False,
+        bake_anim_force_startend_keying=True, bake_anim_simplify_factor=0.0, path_mode="STRIP")

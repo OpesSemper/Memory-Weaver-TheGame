@@ -423,8 +423,8 @@ def bandage(part):
     mw.tube(part, pts, r, 24)
 
 
-def hand_mesh():
-    """Relaxed hand: palm and curled fingers fused with a voxel remesh, then smoothed."""
+def hand_mesh(keep=.30, grip=1.0):
+    """Relaxed hand: palm and curled fingers fused with a voxel remesh, then smoothed. grip above 1 closes the fingers."""
     p = mw.Part()
     d = (WRIST - ELBOW).normalized()
     d = (d + Vector((-.22, 0, 0))).normalized()
@@ -455,7 +455,7 @@ def hand_mesh():
             ring.append([c + (s * math.cos(a) + o * math.sin(a)) * k for a in (2 * math.pi * i / 12 for i in range(12))])
         p.grid(ring, cap0=True, cap1=True)
     for i, (off, l) in enumerate(((.0170, .92), (.0058, 1.0), (-.0054, .95), (-.0160, .78))):
-        curl = .30 + .16 * i
+        curl = (.30 + .16 * i) if grip == 1 else grip * (.36 + .04 * i)
         dirs = [(d * math.cos(c) + inn * math.sin(c) + fr * (.10 - .06 * i)).normalized() for c in (curl * .6, curl * 1.7, curl * 2.7)]
         digit(w(.052, off, .003), dirs, (.030 * l, .020 * l, .016 * l), .0073 - .0004 * i)
     digit(w(.012, .014, .006), [(d * .62 + fr * .62 + inn * .40).normalized(), (d * .92 + fr * .22 + inn * .36).normalized(), (d * .98 + inn * .30).normalized()],
@@ -463,7 +463,7 @@ def hand_mesh():
     ob = p.build("hand_src", bpy.data.materials.new("tmp"), outline=0)
     m = ob.modifiers.new("r", "REMESH"); m.mode, m.voxel_size = "VOXEL", .0016
     m = ob.modifiers.new("s", "SMOOTH"); m.factor, m.iterations = .5, 5
-    m = ob.modifiers.new("d", "DECIMATE"); m.ratio = .30
+    m = ob.modifiers.new("d", "DECIMATE"); m.ratio = keep
     mw.apply_modifiers(ob)
     out = mw.Part()
     out.v = [tuple(v.co) for v in ob.data.vertices]
@@ -612,8 +612,16 @@ LINES = {"face": SKIN_LINE, "neck": SKIN_LINE, "arm": SKIN_LINE, "hair": (78, 70
          "vest": (54, 40, 40), "leg": (46, 40, 46), "band": (98, 94, 112), "boot": (46, 30, 28), "sole": (36, 28, 28), "lace": (46, 30, 28)}
 
 
-def build():
+# Share of triangles each piece keeps in the game. The small hidden pieces go lowest; the silhouette of the hair stays.
+GAME = {"Head": .85, "Neck": .40, "Ears": .35, "EarsInner": .40, "HairFront": .90, "HairBack": .50, "HairCap": .30, "Shirt": .30, "Collar": .35,
+        "Vest": .30, "Sleeves": .40, "Cuffs": .40, "Forearms": .35, "Bandage": .40, "Trousers": .35, "Socks": .40, "Boots": .30, "Tongues": .30,
+        "Soles": .35, "Laces": .22, "Hands": .45}
+
+
+def build(game=False):
+    """game=True thins every piece by GAME; the shading normals still come from the full mesh."""
     P = mw.Part
+    keep = GAME if game else dict.fromkeys(GAME, 1.0)
     parts = {k: P() for k in ("head", "neck", "ear", "ear_in", "bangs", "back", "cap", "shirt", "vest", "collar", "sleeve", "cuff",
                               "arm", "band", "leg", "sock", "boot", "tongue", "sole", "lace")}
     head(parts["head"]); neck(parts["neck"]); ear(parts["ear"], parts["ear_in"])
@@ -655,8 +663,8 @@ def build():
         ("Trousers", "leg", "leg", dict(thickness=.003)), ("Socks", "sock", "sock", {}),
         ("Boots", "boot", "boot", dict(thickness=.003)), ("Tongues", "tongue", "boot", dict(thickness=.002, outline=.0014)),
         ("Soles", "sole", "sole", {}), ("Laces", "lace", "lace", dict(outline=.0007))]
-    obs = [parts[p].build("SM_Eren_" + n, M[m], line=LINES.get(m), **kw) for n, p, m, kw in spec]
-    obs.append(hand.build("SM_Eren_Hands", M["hand"], outline=.0015, line=LINES["face"]))
+    obs = [parts[p].build("SM_Eren_" + n, M[m], line=LINES.get(m), keep=keep[n], **kw) for n, p, m, kw in spec]
+    obs.append(hand.build("SM_Eren_Hands", M["hand"], outline=.0015, line=LINES["face"], keep=keep["Hands"]))
     root = bpy.data.objects.new("Eren", None)
     bpy.context.scene.collection.objects.link(root)
     for o in obs:
@@ -680,11 +688,12 @@ if __name__ == "__main__":
     ap.add_argument("--out", required=True)
     ap.add_argument("--views", default="front,head")
     ap.add_argument("--blend")
+    ap.add_argument("--game", action="store_true", help="the thinned meshes the game uses")
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:])
     os.makedirs(a.out, exist_ok=True)
     mw.TEX = os.path.abspath(a.tex)
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    root, obs = build()
+    root, obs = build(a.game)
     print("TRIS", sum(len(p.vertices) - 2 for o in obs for p in o.data.polygons))
     mw.scene((1000, 1500))
     sun((-.38, -.95, .80))
