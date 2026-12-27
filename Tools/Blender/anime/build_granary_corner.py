@@ -232,6 +232,7 @@ ap.add_argument("--tex", required=True)
 ap.add_argument("--out", required=True)
 ap.add_argument("--scale", type=float, default=1.0)
 ap.add_argument("--blend")
+ap.add_argument("--close-only", action="store_true")
 a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:])
 mw.TEX = os.path.abspath(a.tex)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -279,7 +280,8 @@ rig_eren.pose(rig, [
     ("UpperArm_L", X, 7), ("Forearm_L", X, -17), ("Hand_L", Y, 4),
     ("Thigh_L", Y, -3), ("Thigh_L", X, -5), ("Shin_L", X, 6), ("Thigh_R", X, 2)])
 root.location, root.rotation_euler = (.40, -1.75, 0), (0, 0, math.radians(-16))
-mw.light_characters(light=(1.0, .88, .73), shade=(.58, .49, .54), key=(-.75, -.80, .62), rim=(.20, .34, .72), rim_dir=(.95, .35, .15))
+mw.light_characters(light=(1.0, .88, .73), shade=(.58, .49, .54), key=(-.75, -.80, .62), rim=(.20, .34, .72), rim_dir=(.95, .35, .15),
+                    face=(-.50, -.86, -.10))
 
 cam = mw.camera((-.12, -5.45, 1.10), (.02, -1.2, .97), lens=36)
 lantern(LANTERN, IRON, BRASS)
@@ -329,7 +331,8 @@ if a.blend:
     bpy.ops.file.pack_all()
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(a.blend))
 mw.bloom()
-mw.shoot(os.path.abspath(a.out))
+if not a.close_only:
+    mw.shoot(os.path.abspath(a.out))
 FX = [o for o in bpy.data.objects if o.name.startswith("FX_")]
 close = mw.camera((.78, -3.75, 1.30), (.05, -1.5, 1.24), lens=52)
 for o in FX:

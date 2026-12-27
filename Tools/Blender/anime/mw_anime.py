@@ -168,6 +168,7 @@ def toon(name, base=None, shade=(128, 128, 128), tex=None, mask=None, band=None,
     falloff multiplies the lit colour gradually toward the shadow edge, so large lit areas are not one flat tone.
     """
     m = bpy.data.materials.new(name)
+    m["face"] = soften > 0
     m.use_nodes = True
     nt = m.node_tree
     nt.nodes.clear()
@@ -289,8 +290,12 @@ def bloom(threshold=1.0, strength=.35, size=.5):
     sc.render.use_compositing = True
 
 
-def light_characters(light=None, shade=None, key=None, rim=None, rim_dir=None):
-    """Sets the scene lighting on every cel material: tints are linear RGB, directions point at the light."""
+def light_characters(light=None, shade=None, key=None, rim=None, rim_dir=None, face=None):
+    """Sets the scene lighting on every cel material: tints are linear RGB, directions point at the light.
+
+    face is the way the head looks. Face materials are lit from halfway between it and the key, so the shadow
+    stays along the jaw instead of cutting across the cheek.
+    """
     for m in bpy.data.materials:
         for n in m.node_tree.nodes if m.use_nodes else ():
             for label, val in (("LightTint", light), ("ShadeTint", shade), ("RimTint", rim)):
@@ -298,7 +303,10 @@ def light_characters(light=None, shade=None, key=None, rim=None, rim_dir=None):
                     n.outputs[0].default_value = (*val, 1)
             for label, val in (("KeyDir", key), ("RimDir", rim_dir)):
                 if n.label == label and val:
-                    for i, x in enumerate(Vector(val).normalized()):
+                    v = Vector(val).normalized()
+                    if face and label == "KeyDir" and m.get("face"):
+                        v = v + Vector(face).normalized()
+                    for i, x in enumerate(v.normalized()):
                         n.inputs[i].default_value = x
 
 
