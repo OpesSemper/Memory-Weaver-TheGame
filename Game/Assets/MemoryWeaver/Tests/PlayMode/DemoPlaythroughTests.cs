@@ -60,6 +60,31 @@ namespace MemoryWeaver.Tests
             Assert.That(check.Failures, Is.Empty);
         }
 
+        [UnityTest]
+        public IEnumerator PausingDuringSlowMotionReturnsToNormalSpeed()
+        {
+            _director.Feedback.Slow(0.3f, 5);
+            Assert.That(Time.timeScale, Is.EqualTo(0.3f).Within(0.001f));
+            _director.Feedback.Slow(0.3f, 5);
+            Assert.That(Time.timeScale, Is.EqualTo(0.3f).Within(0.001f), "A second slowdown must not multiply the first.");
+            _director.Feedback.EndSlow();
+            Assert.That(Time.timeScale, Is.EqualTo(1));
+            _director.Feedback.Slow(0.3f, 0.1f);
+            yield return new WaitForSecondsRealtime(0.4f);
+            Assert.That(Time.timeScale, Is.EqualTo(1));
+        }
+
+        [UnityTest]
+        public IEnumerator FloorsKnowWhatTheyAreMadeOf()
+        {
+            var stage = Object.FindAnyObjectByType<Stage>();
+            yield return new WaitForFixedUpdate();
+            Assert.That(Ground.Under(stage.fightPlayer.position), Is.EqualTo(Surface.Wood));
+            Assert.That(Ground.Under(new Vector3(0, -0.2f, 10.1f)), Is.EqualTo(Surface.Wood), "ramp");
+            Assert.That(Ground.Under(new Vector3(0, -0.35f, 15)), Is.EqualTo(Surface.Stone), "path");
+            Assert.That(Ground.Under(new Vector3(4, -0.36f, 15)), Is.EqualTo(Surface.Dirt), "grass");
+        }
+
         [UnityTest, Timeout(60000)]
         public IEnumerator PickedCharacterIsShownAndKept()
         {
@@ -101,7 +126,8 @@ namespace MemoryWeaver.Tests
             yield return WaitUntil(() => _director.EndingShown != null, 80);
             Assert.That(_director.EndingShown, Is.EqualTo(ending));
             Assert.That(_pilot.LineHits, Is.GreaterThan(0), "The armour should be cut along the white line.");
-            Debug.Log($"Playthrough {ending}: {_pilot.Hits} hits, {_pilot.LineHits} on the line, hit {_pilot.TimesHit} times, forgotten {_pilot.TimesForgotten} times.");
+            Assert.That(Time.timeScale, Is.EqualTo(Speed).Within(0.01f), "Slow motion should always end.");
+            Debug.Log($"Playthrough {ending}: {_pilot.Hits} hits, {_pilot.LineHits} on the line, evaded {_pilot.TimesEvaded}, hit {_pilot.TimesHit} times, forgotten {_pilot.TimesForgotten} times.");
         }
 
         static IEnumerator WaitUntil(System.Func<bool> done, float seconds)

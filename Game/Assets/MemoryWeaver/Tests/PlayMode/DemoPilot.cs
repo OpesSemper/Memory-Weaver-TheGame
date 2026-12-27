@@ -41,6 +41,7 @@ namespace MemoryWeaver.Tests
         public int Hits { get; private set; }
         public int LineHits { get; private set; }
         public int TimesHit { get; private set; }
+        public int TimesEvaded { get; private set; }
         public int TimesForgotten { get; private set; }
 
         void Start()
@@ -49,12 +50,13 @@ namespace MemoryWeaver.Tests
             _enemy = FindAnyObjectByType<EnemyController>();
             _player = FindAnyObjectByType<PlayerController>();
             _enemy.StrikeStarted += OnStrike;
-            _director.Encounter.EnemyWasHit += (_, onLine, _) =>
+            _director.Encounter.EnemyWasHit += hit =>
             {
                 Hits++;
-                if (onLine) LineHits++;
+                if (hit.OnLine) LineHits++;
             };
             _director.Encounter.PlayerWasHit += _ => TimesHit++;
+            _director.Encounter.PlayerEvaded += _ => TimesEvaded++;
             if (_startMode is { } mode) StartCoroutine(StartSoon(mode));
         }
 

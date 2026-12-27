@@ -17,6 +17,8 @@ Shader "MemoryWeaver/Toon"
         _OutlineWidth ("Outline Width (pixels at 1080p)", Range(0, 6)) = 2
         _Vanish ("Vanish", Range(0, 1)) = 0
         [HDR] _VanishColor ("Vanish Edge", Color) = (2.2, 2.3, 2.6, 1)
+        _Flash ("Hit Flash", Range(0, 1)) = 0
+        [HDR] _FlashColor ("Hit Flash Color", Color) = (1.3, 1.28, 1.2, 1)
     }
 
     HLSLINCLUDE
@@ -26,8 +28,8 @@ Shader "MemoryWeaver/Toon"
 
     CBUFFER_START(UnityPerMaterial)
         float4 _BaseMap_ST;
-        half4 _BaseColor, _ShadeColor, _DeepShadeColor, _RimColor, _EmissionColor, _OutlineColor, _VanishColor;
-        half _RampThreshold, _RampSoftness, _RimStrength, _OutlineWidth, _OutlineFromBase, _Vanish;
+        half4 _BaseColor, _ShadeColor, _DeepShadeColor, _RimColor, _EmissionColor, _OutlineColor, _VanishColor, _FlashColor;
+        half _RampThreshold, _RampSoftness, _RimStrength, _OutlineWidth, _OutlineFromBase, _Vanish, _Flash;
     CBUFFER_END
 
     float Hash(float3 p)
@@ -156,6 +158,7 @@ Shader "MemoryWeaver/Toon"
                 half rim = smoothstep(0.62, 0.70, 1.0 - saturate(dot(n, v))) * max(saturate(wrapped + 0.15), 0.35);
                 color += rim * _RimStrength * _RimColor.rgb * (ambient + main.color * 0.5);
                 color += _EmissionColor.rgb;
+                color = lerp(color, _FlashColor.rgb, _Flash);
                 color = lerp(color, _VanishColor.rgb, vanishEdge);
                 return half4(MixFog(color, i.fog), 1);
             }

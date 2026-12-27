@@ -28,6 +28,13 @@ namespace MemoryWeaver.Game
 
         public void PlayerHurt(Vector3 at) => Burst(_shard, at, Vector3.up, 18, 4f, Palette.Amber);
 
+        /// <summary>Streaks left behind where a blow passed through.</summary>
+        public void Evade(Vector3 at, Vector3 forward)
+        {
+            Burst(_spark, at, -forward, 26, 6f, Palette.Silver);
+            Burst(_memory, at, -forward, 8, 1.4f, Palette.Thread);
+        }
+
         public void ArmourBreak(Vector3 at)
         {
             Burst(_shard, at, Vector3.up, 80, 9f, Palette.Thread);

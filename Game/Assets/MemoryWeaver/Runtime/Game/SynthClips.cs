@@ -88,6 +88,52 @@ namespace MemoryWeaver.Game
             });
         }
 
+        /// <summary>A step on floorboards: a dull knock with a little grit. As quiet as the recorded steps.</summary>
+        public static AudioClip WoodStep(int variant)
+        {
+            var noise = new System.Random(20 + variant);
+            float pitch = 1 + (variant - 1.5f) * 0.07f;
+            float low = 0;
+            return Make("wood step " + variant, 0.22f, t =>
+            {
+                low += (((float)noise.NextDouble() * 2 - 1) - low) * 0.25f;
+                float body = Mathf.Sin(2 * Mathf.PI * 118 * pitch * t) * Mathf.Exp(-t * 34);
+                float board = Mathf.Sin(2 * Mathf.PI * 287 * pitch * t) * Mathf.Exp(-t * 48) * 0.55f;
+                return (body + board + low * Mathf.Exp(-t * 60) * 0.8f) * 0.10f;
+            });
+        }
+
+        /// <summary>A blow that missed: air drawn upward with a thin glass tone.</summary>
+        public static AudioClip Evade()
+        {
+            var noise = new System.Random(31);
+            float low = 0;
+            return Make("evade", 0.55f, t =>
+            {
+                float u = t / 0.55f;
+                low += (((float)noise.NextDouble() * 2 - 1) - low) * Mathf.Lerp(0.06f, 0.5f, u);
+                float tone = Mathf.Sin(2 * Mathf.PI * (880 + 520 * u) * t) * Mathf.Exp(-t * 7) * 0.22f;
+                return (low * Mathf.Sin(Mathf.PI * u) * 0.45f + tone) * 0.6f;
+            });
+        }
+
+        /// <summary>A longer combo: two, three or four rising notes.</summary>
+        public static AudioClip ComboUp(int tier)
+        {
+            float[] notes = { 587.3f, 784f, 987.8f, 1174.7f };
+            const float gap = 0.07f;
+            return Make("combo " + tier, 0.75f, t =>
+            {
+                float v = 0;
+                for (int i = 0; i <= tier; i++)
+                {
+                    float u = t - i * gap;
+                    if (u > 0) v += Mathf.Sin(2 * Mathf.PI * notes[i] * u) * Mathf.Exp(-u * 9) * Mathf.Clamp01(u / 0.004f);
+                }
+                return v * 0.13f;
+            });
+        }
+
         static AudioClip Make(string name, float seconds, Func<float, float> wave)
         {
             var samples = new float[(int)(seconds * Rate)];

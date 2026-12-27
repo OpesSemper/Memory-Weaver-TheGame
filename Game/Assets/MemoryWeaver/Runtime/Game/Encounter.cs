@@ -13,7 +13,9 @@ namespace MemoryWeaver.Game
         [SerializeField] int enemyArmour = 130;
         [SerializeField] int enemyHealth = 260;
         [SerializeField] int phaseTwoEndsAt = 120;
-        [SerializeField] int[] hitStopTicks = { 3, 3, 7 };
+        [Tooltip("Ticks everyone holds still: glance, normal, critical, devastating.")]
+        [SerializeField] int[] hitStopByTier = { 2, 3, 5, 9 };
+        [SerializeField] int armourBreakStop = 8;
         [SerializeField] Bounds arena = new(Vector3.zero, new Vector3(10.4f, 6f, 16f));
 
         CombatTarget _enemyTarget;
@@ -24,9 +26,10 @@ namespace MemoryWeaver.Game
         public EnemyController Enemy { get; private set; }
         public Companion Companion { get; private set; }
 
-        /// <summary>Step, on the weak line, contact point.</summary>
-        public event Action<uint, bool, Vector3> EnemyWasHit;
+        public event Action<HitInfo> EnemyWasHit;
         public event Action<Vector3> PlayerWasHit;
+        /// <summary>A blow reached the player during the safe part of a dodge.</summary>
+        public event Action<Vector3> PlayerEvaded;
         public event Action ArmourBroke;
         public event Action WeakLineShown;
 
@@ -95,27 +98,33 @@ namespace MemoryWeaver.Game
         public void PlayerHit(uint step)
         {
             bool onLine = Enemy.WeakLine.IsHitFrom(PlayerPosition);
+            bool armoured = _enemyTarget.armour > 0;
             var result = Player.ResolveHit(step, onLine, _enemyTarget);
             _enemyTarget = result.target;
             Vector3 toPlayer = (PlayerPosition - EnemyPosition).normalized;
             Vector3 contact = EnemyPosition + toPlayer * 0.4f + Vector3.up * 1.25f;
-            _hold = hitStopTicks[Mathf.Min((int)step, hitStopTicks.Length - 1)] + (onLine ? 2 : 0);
-            Enemy.Push(-toPlayer, step == 2 ? 6f : 2.2f);
+            var hit = new HitInfo(step, onLine, armoured, result.dealt, contact);
+            _hold = hitStopByTier[(int)hit.Tier];
+            Enemy.Push(-toPlayer, Mathf.Lerp(1.2f, 6.5f, hit.Force));
             if (step == 2 && onLine) Enemy.Stagger(50);
             else Enemy.Flinch();
-            EnemyWasHit?.Invoke(step, onLine, contact);
+            EnemyWasHit?.Invoke(hit);
             if (result.BrokeArmour) BreakArmour();
         }
 
-        /// <summary>Returns false when the player dodged through the blow.</summary>
-        public bool EnemyHit(int damage, float force)
+        /// <summary>The enemy's blow reached the player, who takes it or has dodged through it.</summary>
+        public void EnemyHit(int damage, float force)
         {
-            if (!IsFighting || Player.IsInvulnerable) return false;
+            if (!IsFighting) return;
+            if (Player.IsInvulnerable)
+            {
+                PlayerEvaded?.Invoke(PlayerPosition + Vector3.up * 1.1f);
+                return;
+            }
             _playerLeft = Mathf.Max(0, _playerLeft - damage);
             _hold = 4;
             Player.TakeHit(EnemyPosition, force);
             PlayerWasHit?.Invoke(PlayerPosition + Vector3.up * 1.2f);
-            return true;
         }
 
         /// <summary>A scripted blow that always lands but never ends the fight.</summary>
@@ -138,7 +147,7 @@ namespace MemoryWeaver.Game
         void BreakArmour()
         {
             _enemyTarget.armour = 0;
-            _hold = 14;
+            _hold = armourBreakStop;
             Enemy.ShoulderMarked = true;
             Enemy.WeakLine.Hide();
             Enemy.Stagger(80);

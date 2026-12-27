@@ -35,14 +35,15 @@ namespace MemoryWeaver.Game
         StorySave _lastChoice;
         string _place, _playerName;
         bool _atTitle = true, _debug;
-        float _stepDistance, _slowestFrame, _debugClock;
+        float _slowestFrame, _debugClock;
+        FightFeedback _feedback;
         int _frames;
-        Vector3 _lastStep;
 
         public StoryRunner Runner => _runner;
         public Encounter Encounter => encounter;
         public GameInput Input => _input;
         public Hud Hud => hud;
+        public FightFeedback Feedback => _feedback;
         public CameraRig CameraRig => cameraRig;
         public CharacterCreation Creation => creation;
         /// <summary>Where the player is asked to walk, when the story waits for that.</summary>
@@ -89,14 +90,8 @@ namespace MemoryWeaver.Game
             hud.ResumeRequested += () => SetPaused(false);
             hud.TitleRequested += Reload;
             hud.QuitRequested += Application.Quit;
-            player.Swung += OnSwing;
-            player.Dodged += () => sound.Play("sfx_player_move_dodge", Bus.Sfx, player.Mover.Position, 1, 0.03f);
-            enemy.WindupStarted += OnEnemyWindup;
-            enemy.StrikeStarted += () => sound.Play("sfx_enemy_body_attack", Bus.Sfx, enemy.Mover.Position);
-            companion.Casting += OnCast;
-            encounter.EnemyWasHit += OnEnemyHit;
-            encounter.PlayerWasHit += OnPlayerHit;
-            encounter.ArmourBroke += OnArmourBroke;
+            _feedback = gameObject.AddComponent<FightFeedback>();
+            _feedback.Initialise(player, enemy, companion, encounter, cameraRig, sound, effects, hud);
 
             Debug.Log($"Rust combat rules loaded, ABI {CombatSession.NativeAbiVersion}. Sounds loaded: {sound.LoadedClips}.");
             PlaceTitle();
@@ -118,12 +113,12 @@ namespace MemoryWeaver.Game
             if (_input.DebugPressed) _debug = !_debug;
             hud.SetBars(encounter.PlayerShare, encounter.HealthShare, encounter.ArmourShare);
             hud.SetCrosshair(encounter.IsFighting);
-            Footsteps();
             DebugReadout();
         }
 
         void SetPaused(bool paused)
         {
+            _feedback.EndSlow();
             hud.ShowPause(paused, _atTitle);
             Time.timeScale = paused ? 0 : 1;
             AudioListener.pause = false;
@@ -440,7 +435,14 @@ namespace MemoryWeaver.Game
             cameraRig.Shake(0.5f);
             cameraRig.Shot(ClampInside(player.Mover.Position + new Vector3(1.5f, 1.9f, 1.6f)), stage.fightEnemy.position + Vector3.up * 1.2f);
             stage.DoorClosed = true;
-            yield return new WaitForSeconds(1.3f);
+            _feedback.Slow(0.35f, 0.5f);
+            yield return new WaitForSeconds(0.7f);
+            enemy.Figure.Play(Poses.LungeWindup, holdLast: true);
+            cameraRig.Reveal(enemy.Mover.Position, Flat(player.Mover.Position - enemy.Mover.Position));
+            sound.Play("sfx_enemy_body_warn", Bus.Sfx, enemy.Mover.Position);
+            hud.Banner(Label("enemy"), "ช่วงที่ 1  ทำลายเกราะ", 1.9f);
+            yield return new WaitForSeconds(1.9f);
+            enemy.Figure.Stop();
         }
 
         IEnumerator FightPhase(int phase, string objective)
@@ -540,6 +542,17 @@ namespace MemoryWeaver.Game
                     yield return null;
                 }
                 enemy.Figure.Vanish = 0;
+                Vector3 at = enemy.Mover.Position, toPlayer = Flat(player.Mover.Position - at).normalized;
+                enemy.Mover.FaceNow(toPlayer);
+                cameraRig.Reveal(at, toPlayer);
+                enemy.Figure.Play(Poses.LungeWindup);
+                enemy.Figure.Flash(0.6f);
+                effects.ArmourBreak(at + Vector3.up * 1.3f);
+                sound.Play("sfx_enemy_body_attack", Bus.Sfx, at);
+                sound.Play("syn_shatter", Bus.Sfx, at, 0.5f);
+                cameraRig.Shake(0.8f);
+                hud.Banner(Label("enemy"), "ช่วงที่ 2  อย่าให้มันหายไปอีก", 1.6f);
+                yield return new WaitForSeconds(1.6f);
             }
             encounter.HideEnemy(false);
             player.Figure.WeaponShown = true;
@@ -670,66 +683,7 @@ namespace MemoryWeaver.Game
             hud.HideCombat();
         }
 
-        // ------------------------------------------------------------ feedback
-
-        void OnSwing(uint step)
-        {
-            sound.Play(step == 2 ? "sfx_weapon_sword_finisher" : "sfx_weapon_sword_swing", Bus.Sfx, player.Mover.Position, 1, 0.03f);
-        }
-
-        void OnEnemyWindup()
-        {
-            sound.Play("sfx_enemy_body_warn", Bus.Sfx, enemy.Mover.Position);
-            sound.Duck(Bus.Ambience, -8, 0.6f);
-            sound.Duck(Bus.Music, -8, 0.6f);
-        }
-
-        void OnCast()
-        {
-            sound.Play("sfx_eren_spell_cast", Bus.Sfx, companion.Mover.Position);
-            sound.Play("vo_eren_a_effort", Bus.Voice, companion.Mover.Position);
-            sound.Duck(Bus.Ambience, -12, 1.2f);
-        }
-
-        void OnEnemyHit(uint step, bool onLine, Vector3 at)
-        {
-            Vector3 away = at - (player.Mover.Position + Vector3.up);
-            effects.Hit(at, away, onLine, step == 2);
-            sound.Play("sfx_weapon_sword_hit", Bus.Sfx, at, onLine ? 1 : 0.6f, 0.03f);
-            if (onLine) sound.Play("syn_line_cut", Bus.Sfx, at, 0.8f, 0.05f);
-            if (step == 2) sound.Play("sfx_enemy_body_hurt", Bus.Sfx, at);
-            cameraRig.Shake(step == 2 ? 0.45f : onLine ? 0.2f : 0.1f);
-        }
-
-        void OnPlayerHit(Vector3 at)
-        {
-            effects.PlayerHurt(at);
-            effects.Memory(at, 12);
-            sound.Play("sfx_weapon_sword_hit", Bus.Sfx, at, 0.8f);
-            sound.Play("vo_eren_a_surprise", Bus.Voice, companion.Mover.Position, 0.8f);
-            cameraRig.Shake(0.7f);
-        }
-
-        void OnArmourBroke()
-        {
-            effects.ArmourBreak(enemy.Mover.Position + Vector3.up * 1.4f);
-            sound.Play("syn_shatter", Bus.Sfx, enemy.Mover.Position);
-            sound.Play("sfx_enemy_body_hurt", Bus.Sfx, enemy.Mover.Position);
-            cameraRig.Shake(1.1f);
-            hud.CallOut("เกราะแตกแล้ว", 1.6f);
-        }
-
-        void Footsteps()
-        {
-            Vector3 position = player.Mover.Position;
-            _stepDistance += Flat(position - _lastStep).magnitude;
-            _lastStep = position;
-            if (player.Snapshot.action != CombatAction.Idle || player.Figure.Speed < 0.6f) _stepDistance = 0;
-            if (_stepDistance < (player.InCombat ? 1.25f : 1.05f)) return;
-            _stepDistance = 0;
-            bool inside = position.z < stage.insideDoor.position.z + 1;
-            sound.Play(inside ? "sfx_player_foot_stone" : "sfx_player_foot_dirt", Bus.Sfx, position, 0.7f, 0.03f);
-        }
+        // ------------------------------------------------------------ system information
 
         void DebugReadout()
         {

@@ -38,7 +38,7 @@ namespace MemoryWeaver.Game
         Strike _strike;
         Vector3 _push;
         int _ticks, _pause, _staggerTicks, _circle = 1;
-        bool _landed;
+        bool _spent;
 
         public event Action WindupStarted;
         public event Action StrikeStarted;
@@ -134,7 +134,7 @@ namespace MemoryWeaver.Game
         void Begin(Strike strike, PoseKey[] windup)
         {
             _strike = strike;
-            _landed = false;
+            _spent = false;
             Enter(EnemyState.Windup);
             Figure.Play(windup, holdLast: true);
             WindupStarted?.Invoke();
@@ -156,11 +156,15 @@ namespace MemoryWeaver.Game
 
         Vector3 StrikeStep()
         {
-            if (!_landed && _ticks > 2)
+            if (!_spent && _ticks > 2)
             {
                 Vector3 toPlayer = ToPlayer();
                 if (toPlayer.magnitude < _strike.reach && Vector3.Angle(Mover.Forward, toPlayer) < _strike.halfAngle)
-                    _landed = _encounter.EnemyHit(_strike.damage, _strike.force);
+                {
+                    // One blow, one outcome: dodging it is not undone when the safe ticks run out.
+                    _spent = true;
+                    _encounter.EnemyHit(_strike.damage, _strike.force);
+                }
             }
             if (_ticks >= _strike.active) Enter(EnemyState.Recover);
             float room = ToPlayer().magnitude;

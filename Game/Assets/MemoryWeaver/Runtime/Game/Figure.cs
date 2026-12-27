@@ -60,10 +60,11 @@ namespace MemoryWeaver.Game
         MaterialPropertyBlock _block;
         Vector3 _hipHome, _hipOffset;
         PoseKey[] _action;
-        float _actionTime, _actionWeight, _gait, _speed, _clock, _vanish;
+        float _actionTime, _actionWeight, _gait, _speed, _clock, _vanish, _flash;
         bool _holdLast;
 
         static readonly int VanishId = Shader.PropertyToID("_Vanish");
+        static readonly int FlashId = Shader.PropertyToID("_Flash");
 
         public float Speed { get; set; }
         public bool Paused { get; set; }
@@ -113,6 +114,9 @@ namespace MemoryWeaver.Game
             blade = bladeTip;
         }
 
+        /// <summary>Lights the whole figure for a moment after a hit.</summary>
+        public void Flash(float strength) => SetFlash(Mathf.Max(_flash, strength));
+
         /// <summary>Plays timed poses over the stance. holdLast keeps the final pose until Stop.</summary>
         public void Play(PoseKey[] action, bool holdLast = false)
         {
@@ -129,8 +133,26 @@ namespace MemoryWeaver.Game
             for (int i = 0; i < _current.Length; i++) _current[i] = Quaternion.identity;
         }
 
+        void SetFlash(float value)
+        {
+            _flash = value;
+            _block ??= new MaterialPropertyBlock();
+            foreach (var part in renderers)
+            {
+                part.GetPropertyBlock(_block);
+                _block.SetFloat(FlashId, value);
+                part.SetPropertyBlock(_block);
+            }
+        }
+
         void LateUpdate()
         {
+            if (_flash > 0)
+            {
+                // Runs through hit-stop, when the body itself only shivers on the spot.
+                SetFlash(Mathf.MoveTowards(_flash, 0, Time.deltaTime * 4.5f));
+                if (Paused) this[Joint.Hips].localPosition = _hipHome + _hipOffset * legLength + Vector3.right * (Mathf.Sin(Time.time * 190) * 0.05f * _flash);
+            }
             float dt = Paused ? 0 : Time.deltaTime;
             if (dt <= 0) return;
             _clock += dt;

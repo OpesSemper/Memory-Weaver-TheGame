@@ -89,6 +89,22 @@ namespace MemoryWeaver.Game
             return best;
         }
 
+        /// <summary>Shows someone from below, far enough to the side that whoever they face is not in the way.</summary>
+        public void Reveal(Vector3 feet, Vector3 facing)
+        {
+            Vector3 middle = feet + Vector3.up * 1.25f, best = facing.normalized;
+            float most = 0;
+            foreach (float angle in new[] { 55f, -55f, 80f, -80f })
+            {
+                Vector3 offset = Quaternion.Euler(0, angle, 0) * facing.normalized * 3.4f + Vector3.down * 0.45f;
+                float room = Room(middle, offset);
+                if (room <= most + 0.2f) continue;
+                most = room;
+                best = offset * Mathf.Min(1, room / offset.magnitude);
+            }
+            Shot(middle + best, middle);
+        }
+
         /// <summary>How far the camera can move from a point before it meets a wall or the scenery.</summary>
         static float Room(Vector3 from, Vector3 offset) =>
             Physics.SphereCast(from, 0.15f, offset.normalized, out var hit, offset.magnitude, ~(1 << 2)) ? hit.distance : offset.magnitude;

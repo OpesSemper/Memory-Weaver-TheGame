@@ -83,7 +83,7 @@ namespace MemoryWeaver.EditorTools
                 var granary = Group("Granary", _world);
                 foreach (string part in new[] { "SM_Granary_Shell", "SM_Granary_Frame", "SM_Granary_Roof" }) Model(part, granary, Vector3.zero, 0);
 
-                Wall(granary, new Vector3(0, -0.5f, 0), new Vector3(12.8f, 1, 18.8f));
+                Floor(granary, Surface.Wood, new Vector3(0, -0.5f, 0), new Vector3(12.8f, 1, 18.8f));
                 foreach (float side in new[] { -1f, 1f })
                 {
                     Wall(granary, new Vector3(side * 6, 3, 0), new Vector3(0.5f, 6, 18.4f));
@@ -159,7 +159,9 @@ namespace MemoryWeaver.EditorTools
                 // The island ends in cloud, so the ground is a round shelf.
                 var island = _art.Frustum("Island", 38, 38, 1, 64);
                 _art.Part(island, village, new Vector3(0, -1.36f, 8), Vector3.one, grass);
-                Wall(village, new Vector3(0, -0.86f, 8), new Vector3(80, 1, 80));
+                Floor(village, Surface.Dirt, new Vector3(0, -0.86f, 8), new Vector3(80, 1, 80));
+                // A few millimetres above the earth, under the path stones.
+                Floor(village, Surface.Stone, new Vector3(0, -0.405f, 19), new Vector3(3.2f, 0.1f, 18.6f));
                 var slab = _art.Frustum("PathStone", 0.5f, 0.47f, 0.05f, 9);
                 var random = new System.Random(4);
                 float R(float min, float max) => min + (float)random.NextDouble() * (max - min);
@@ -167,7 +169,7 @@ namespace MemoryWeaver.EditorTools
                     _art.Part(slab, village, new Vector3(R(-1.3f, 1.3f), -0.37f, 9.6f + i * 0.34f), new Vector3(R(0.9f, 1.7f), 1, R(0.8f, 1.3f)), path, new Vector3(0, R(0, 360), 0));
                 // A ramp from the ground up to the floor of the granary.
                 _art.Part(PrimitiveType.Cube, village, new Vector3(0, -0.19f, 10.1f), new Vector3(3.3f, 0.12f, 1.9f), _wood, new Vector3(10.5f, 0, 0));
-                Wall(village, new Vector3(0, -0.21f, 10.1f), new Vector3(3.3f, 0.12f, 2.1f), new Vector3(10.5f, 0, 0));
+                Floor(village, Surface.Wood, new Vector3(0, -0.21f, 10.1f), new Vector3(3.3f, 0.12f, 2.1f), new Vector3(10.5f, 0, 0));
 
                 Bench(village);
                 foreach (var (x, z, yaw, scale) in new[] { (-15f, 13f, 60f, 1.05f), (15.5f, 10f, -70f, 1.2f), (13f, 25f, -125f, 0.95f), (-13.5f, 27f, 130f, 1.1f) })
@@ -522,12 +524,16 @@ namespace MemoryWeaver.EditorTools
                 return model;
             }
 
-            static void Wall(Transform parent, Vector3 centre, Vector3 size, Vector3 angles = default)
+            static void Floor(Transform parent, Surface surface, Vector3 centre, Vector3 size, Vector3 angles = default) =>
+                Wall(parent, centre, size, angles).gameObject.AddComponent<Ground>().surface = surface;
+
+            static BoxCollider Wall(Transform parent, Vector3 centre, Vector3 size, Vector3 angles = default)
             {
                 var box = Child<BoxCollider>(parent, "Collider");
                 box.transform.localPosition = centre;
                 box.transform.localRotation = Quaternion.Euler(angles);
                 box.size = size;
+                return box;
             }
 
             static void Limit(Transform parent, Vector3 centre, Vector3 size)

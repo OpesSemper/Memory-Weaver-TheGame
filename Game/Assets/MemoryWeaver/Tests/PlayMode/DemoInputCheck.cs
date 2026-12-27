@@ -43,7 +43,7 @@ namespace MemoryWeaver.Tests
             _player = FindAnyObjectByType<PlayerController>();
             _player.Swung += _ => _swings++;
             _player.Dodged += () => _dodges++;
-            _director.Encounter.EnemyWasHit += (_, _, _) => _hits++;
+            _director.Encounter.EnemyWasHit += _ => _hits++;
             _background = InputSystem.settings.backgroundBehavior;
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
 #if UNITY_EDITOR

@@ -16,14 +16,19 @@ namespace MemoryWeaver.Game
         const float LettersPerSecond = 46f;
 
         VisualElement _root, _dialogue, _choices, _playerPlate, _enemyPlate, _playerFill, _healthFill, _armourFill, _armourBar, _crosshair;
+        VisualElement _playerTrail, _healthTrail, _armourTrail, _combo, _banner, _flash;
         VisualElement _title, _modal, _fade, _pause;
-        Label _speaker, _line, _more, _playerName, _enemyName, _objective, _keys, _prompt, _callout, _debug;
+        Label _speaker, _line, _more, _playerName, _enemyName, _objective, _keys, _prompt, _callout, _debug, _comboCount, _bannerTitle, _bannerText;
         Button _continueButton;
         CreatorPanel _creator;
         GameInput _input;
         AudioDirector _audio;
         bool _continue;
-        float _calloutLeft;
+        readonly DelayedBar _playerDrain = new(), _healthDrain = new(), _armourDrain = new();
+        DamageNumbers _numbers;
+        Camera _camera;
+        float _calloutLeft, _bannerLeft, _flashLevel, _comboPop;
+        int _shownCombo;
 
         public event Action<StartMode> StartRequested;
         public event Action ResumeRequested, TitleRequested, QuitRequested;
@@ -57,6 +62,8 @@ namespace MemoryWeaver.Game
             StartCoroutine(HudFont.Apply(screen, _root));
             BuildCombat();
             BuildDialogue();
+            _flash = Add(_root, "fill", "flash");
+            _flash.pickingMode = PickingMode.Ignore;
             _fade = Add(_root, "fill");
             _fade.pickingMode = PickingMode.Ignore;
             // Above the fade, which stays half dark behind the ending menu.
@@ -64,13 +71,28 @@ namespace MemoryWeaver.Game
             BuildTitle();
             _pause = Add(_root, "fill", "shade", "center");
             _debug = Text(_root, "", "debug");
-            foreach (var element in new[] { _modal, _pause, _debug, _dialogue, _choices, _playerPlate, _enemyPlate, _crosshair, _objective, _prompt, _callout, _keys })
+            foreach (var element in new[] { _modal, _pause, _debug, _dialogue, _choices, _playerPlate, _enemyPlate, _crosshair, _objective, _prompt, _callout, _keys, _combo, _banner })
                 Show(element, false);
         }
 
         void Update()
         {
-            if (_calloutLeft > 0 && (_calloutLeft -= Time.deltaTime) <= 0) Show(_callout, false);
+            float dt = Time.deltaTime;
+            if (_calloutLeft > 0 && (_calloutLeft -= dt) <= 0) Show(_callout, false);
+            if (_bannerLeft > 0)
+            {
+                _bannerLeft -= dt;
+                _banner.style.opacity = Mathf.Clamp01(_bannerLeft / 0.35f);
+                if (_bannerLeft <= 0) Show(_banner, false);
+            }
+            if (_flashLevel > 0) _flash.style.opacity = _flashLevel = Mathf.MoveTowards(_flashLevel, 0, dt * 1.6f);
+            if (_comboPop > 0)
+            {
+                _comboPop = Mathf.MoveTowards(_comboPop, 0, dt * 3f);
+                _comboCount.style.scale = new Scale(Vector2.one * (1 + _comboPop));
+            }
+            if (!_camera) _camera = Camera.main;
+            _numbers.Update(_camera, dt);
         }
 
         // ------------------------------------------------------------ building
@@ -100,18 +122,26 @@ namespace MemoryWeaver.Game
 
         void BuildCombat()
         {
+            _numbers = new DamageNumbers(Add(_root, "fill"));
             _playerPlate = Add(_root, "player-plate");
             _playerName = Text(_playerPlate, "", "player-name");
-            _playerFill = Bar(_playerPlate, false, null, out _);
+            _playerFill = Bar(_playerPlate, false, null, out _, out _playerTrail);
             _enemyPlate = Add(_root, "enemy-plate");
             _enemyName = Text(_enemyPlate, "", "enemy-name");
-            _healthFill = Bar(_enemyPlate, false, "bar-fill--enemy", out _);
-            _armourFill = Bar(_enemyPlate, true, "bar-fill--armour", out _armourBar);
+            _healthFill = Bar(_enemyPlate, false, "bar-fill--enemy", out _, out _healthTrail);
+            _armourFill = Bar(_enemyPlate, true, "bar-fill--armour", out _armourBar, out _armourTrail);
+            _armourTrail.AddToClassList("bar-trail--armour");
             _objective = Text(_root, "", "objective");
             _keys = Text(_root, "", "keys");
             _prompt = Text(_root, "", "prompt");
             _callout = Text(_root, "", "callout");
             _crosshair = Add(_root, "crosshair");
+            _combo = Add(_root, "combo");
+            _comboCount = Text(_combo, "", "combo-count");
+            Text(_combo, "คอมโบ", "combo-label");
+            _banner = Add(_root, "banner");
+            _bannerTitle = Text(_banner, "", "banner-title");
+            _bannerText = Text(_banner, "", "banner-text");
         }
 
         void BuildPause()
@@ -175,13 +205,14 @@ namespace MemoryWeaver.Game
 
         public void HideCombat()
         {
-            foreach (var element in new[] { _playerPlate, _enemyPlate, _crosshair, _keys }) Show(element, false);
+            foreach (var element in new[] { _playerPlate, _enemyPlate, _crosshair, _keys, _combo }) Show(element, false);
+            _shownCombo = 0;
         }
 
         public void HideEverything()
         {
             HideCombat();
-            foreach (var element in new[] { _dialogue, _choices, _modal, _objective, _prompt, _callout }) Show(element, false);
+            foreach (var element in new[] { _dialogue, _choices, _modal, _objective, _prompt, _callout, _banner }) Show(element, false);
             _playerName.style.opacity = 1;
             IsWaitingForContinue = false;
             OpenChoices = Array.Empty<VisualElement>();
@@ -192,7 +223,18 @@ namespace MemoryWeaver.Game
             _playerFill.style.width = Length.Percent(player * 100);
             _healthFill.style.width = Length.Percent(health * 100);
             _armourFill.style.width = Length.Percent(armour * 100);
-            Show(_armourBar, armour > 0.001f);
+            float dt = Time.deltaTime;
+            SetTrail(_playerTrail, player, _playerDrain.Step(player, dt));
+            SetTrail(_healthTrail, health, _healthDrain.Step(health, dt));
+            SetTrail(_armourTrail, armour, _armourDrain.Step(armour, dt));
+            Show(_armourBar, _armourDrain.Trail > 0.001f);
+        }
+
+        /// <summary>Only covers the lost part, so it never shows through a bar that is fading out.</summary>
+        static void SetTrail(VisualElement trail, float value, float end)
+        {
+            trail.style.left = Length.Percent(value * 100);
+            trail.style.width = Length.Percent((end - value) * 100);
         }
 
         public float EnemyPlateOpacity
@@ -214,6 +256,34 @@ namespace MemoryWeaver.Game
         public void SetKeys(string text) => SetOptional(_keys, text);
 
         public void SetDebug(string text) => SetOptional(_debug, text);
+
+        public void Damage(in HitInfo hit) => _numbers.Show(hit);
+
+        /// <summary>Shown from the second hit on, because one hit is not a combo.</summary>
+        public void SetCombo(int count, int tier)
+        {
+            if (count == _shownCombo) return;
+            bool grew = count > _shownCombo;
+            _shownCombo = count;
+            Show(_combo, count > 1);
+            if (count < 2) return;
+            _comboCount.text = count.ToString();
+            for (int i = 1; i <= 3; i++) _combo.EnableInClassList("combo--" + i, i == tier);
+            if (grew) _comboPop = 0.3f + 0.1f * tier;
+        }
+
+        /// <summary>A title across the screen for the start of a phase.</summary>
+        public void Banner(string title, string text, float seconds)
+        {
+            _bannerTitle.text = title;
+            _bannerText.text = text;
+            _banner.style.opacity = 1;
+            _bannerLeft = seconds;
+            Show(_banner, true);
+        }
+
+        /// <summary>One soft flash. Keep it rare, because repeated flashes can be harmful.</summary>
+        public void FlashScreen(float strength) => _flash.style.opacity = _flashLevel = strength;
 
         public void CallOut(string text, float seconds)
         {
@@ -466,10 +536,11 @@ namespace MemoryWeaver.Game
             return label;
         }
 
-        static VisualElement Bar(VisualElement parent, bool thin, string fillStyle, out VisualElement bar)
+        static VisualElement Bar(VisualElement parent, bool thin, string fillStyle, out VisualElement bar, out VisualElement trail)
         {
             bar = Add(parent, "bar");
             if (thin) bar.AddToClassList("bar--thin");
+            trail = Add(bar, "bar-trail");
             var fill = Add(bar, "bar-fill");
             if (fillStyle != null) fill.AddToClassList(fillStyle);
             return fill;
