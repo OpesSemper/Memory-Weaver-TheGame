@@ -30,6 +30,9 @@ pub struct Config {
     /// The player cannot be hit during the first ticks of a dodge.
     pub dodge_safe_ticks: u32,
     pub dodge_cooldown: u32,
+    pub parry_ticks: u32,
+    /// A blow is turned aside during the first ticks of a parry. The rest is the price of a miss.
+    pub parry_window: u32,
     /// How long a press is remembered while it cannot be acted on yet.
     pub buffer_ticks: u32,
     /// Percent of damage that reaches armour when the weak line is missed.
@@ -42,6 +45,8 @@ impl Config {
             a.active > 0 && a.damage > 0 && a.chain_from <= a.total() && a.dodge_from <= a.total()
         }) && self.dodge_ticks > 0
             && self.dodge_safe_ticks <= self.dodge_ticks
+            && self.parry_ticks > 0
+            && self.parry_window <= self.parry_ticks
             && (0..=100).contains(&self.off_line_percent)
     }
 }
@@ -51,12 +56,22 @@ enum Action {
     Idle,
     Attack { step: usize, tick: u32 },
     Dodge { tick: u32 },
+    Parry { tick: u32 },
+}
+
+/// What a blow does to the player at this moment.
+#[repr(u32)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Defence {
+    Hit = 0,
+    Evaded = 1,
+    Parried = 2,
 }
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Snapshot {
-    /// 0 idle, 1 attack, 2 dodge.
+    /// 0 idle, 1 attack, 2 dodge, 3 parry.
     pub action: u32,
     pub combo_step: u32,
     pub tick: u32,
@@ -74,6 +89,7 @@ pub struct Combat {
     dodge_cooldown: u32,
     attack_buffer: u32,
     dodge_buffer: u32,
+    parry_buffer: u32,
 }
 
 impl Combat {
@@ -85,21 +101,25 @@ impl Combat {
             dodge_cooldown: 0,
             attack_buffer: 0,
             dodge_buffer: 0,
+            parry_buffer: 0,
         })
     }
 
     /// Advances one tick. The flags are true only on the tick the button went down.
-    pub fn step(&mut self, attack_pressed: bool, dodge_pressed: bool) -> Snapshot {
+    pub fn step(&mut self, attack_pressed: bool, dodge_pressed: bool, parry_pressed: bool) -> Snapshot {
         self.dodge_cooldown = self.dodge_cooldown.saturating_sub(1);
         self.attack_buffer = refresh(self.attack_buffer, attack_pressed, self.config.buffer_ticks);
         self.dodge_buffer = refresh(self.dodge_buffer, dodge_pressed, self.config.buffer_ticks);
+        self.parry_buffer = refresh(self.parry_buffer, parry_pressed, self.config.buffer_ticks);
 
         self.advance();
-        if self.dodge_buffer > 0 && self.dodge_cooldown == 0 && self.can_dodge() {
-            self.dodge_buffer = 0;
-            self.attack_buffer = 0;
+        if self.dodge_buffer > 0 && self.dodge_cooldown == 0 && self.can_defend() {
+            self.clear_buffers();
             self.dodge_cooldown = self.config.dodge_cooldown;
             self.action = Action::Dodge { tick: 0 };
+        } else if self.parry_buffer > 0 && self.can_defend() {
+            self.clear_buffers();
+            self.action = Action::Parry { tick: 0 };
         } else if self.attack_buffer > 0 {
             if let Some(step) = self.next_attack() {
                 self.attack_buffer = 0;
@@ -108,6 +128,25 @@ impl Combat {
             }
         }
         self.snapshot()
+    }
+
+    /// Decides what a blow does that reaches the player now. A successful parry frees the
+    /// player at once, so the counterattack does not wait for the rest of the move.
+    pub fn receive_blow(&mut self) -> Defence {
+        match self.action {
+            Action::Dodge { tick } if tick < self.config.dodge_safe_ticks => Defence::Evaded,
+            Action::Parry { tick } if tick < self.config.parry_window => {
+                self.action = Action::Idle;
+                Defence::Parried
+            }
+            _ => Defence::Hit,
+        }
+    }
+
+    fn clear_buffers(&mut self) {
+        self.attack_buffer = 0;
+        self.dodge_buffer = 0;
+        self.parry_buffer = 0;
     }
 
     fn attack(&self, step: usize) -> AttackConfig {
@@ -123,15 +162,18 @@ impl Combat {
             Action::Dodge { tick } if tick + 1 < self.config.dodge_ticks => {
                 Action::Dodge { tick: tick + 1 }
             }
+            Action::Parry { tick } if tick + 1 < self.config.parry_ticks => {
+                Action::Parry { tick: tick + 1 }
+            }
             _ => Action::Idle,
         };
     }
 
-    fn can_dodge(&self) -> bool {
+    fn can_defend(&self) -> bool {
         match self.action {
             Action::Idle => true,
             Action::Attack { step, tick } => tick >= self.attack(step).dodge_from,
-            Action::Dodge { .. } => false,
+            Action::Dodge { .. } | Action::Parry { .. } => false,
         }
     }
 
@@ -141,7 +183,7 @@ impl Combat {
             Action::Attack { step, tick } => {
                 (tick >= self.attack(step).chain_from).then_some((step + 1) % COMBO_STEPS)
             }
-            Action::Dodge { .. } => None,
+            Action::Dodge { .. } | Action::Parry { .. } => None,
         }
     }
 
@@ -164,6 +206,10 @@ impl Combat {
                 out.action = 2;
                 out.tick = tick;
                 out.invulnerable = u8::from(tick < self.config.dodge_safe_ticks);
+            }
+            Action::Parry { tick } => {
+                out.action = 3;
+                out.tick = tick;
             }
         }
         out
@@ -230,6 +276,7 @@ mod tests {
         Config {
             attacks: [attack(10), attack(12), attack(20)],
             dodge_ticks: 8, dodge_safe_ticks: 5, dodge_cooldown: 20,
+            parry_ticks: 10, parry_window: 4,
             buffer_ticks: 4, off_line_percent: 20,
         }
     }
@@ -241,9 +288,9 @@ mod tests {
     #[test]
     fn attack_hits_only_in_active_ticks() {
         let mut c = combat();
-        let hits: Vec<u8> = (0..11).map(|i| c.step(i == 0, false).hit_active).collect();
+        let hits: Vec<u8> = (0..11).map(|i| c.step(i == 0, false, false).hit_active).collect();
         assert_eq!(hits, [0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0]);
-        assert_eq!(c.step(false, false).action, 0);
+        assert_eq!(c.step(false, false, false).action, 0);
     }
 
     #[test]
@@ -252,7 +299,7 @@ mod tests {
         let mut steps = Vec::new();
         let mut last = 0;
         for i in 0..30 {
-            let s = c.step(i % 3 == 0, false);
+            let s = c.step(i % 3 == 0, false, false);
             if s.swing_id != last {
                 last = s.swing_id;
                 steps.push(s.combo_step);
@@ -264,28 +311,82 @@ mod tests {
     #[test]
     fn stale_press_is_forgotten() {
         let mut c = combat();
-        c.step(true, false);
-        c.step(true, false); // Too early: expires before the chain window opens.
-        let swings = (0..20).map(|_| c.step(false, false).swing_id).max();
+        c.step(true, false, false);
+        c.step(true, false, false); // Too early: expires before the chain window opens.
+        let swings = (0..20).map(|_| c.step(false, false, false).swing_id).max();
         assert_eq!(swings, Some(1));
     }
 
     #[test]
     fn dodge_cancels_attack_only_once_allowed() {
         let mut c = combat();
-        c.step(true, false);
-        assert_eq!(c.step(false, true).action, 1);
-        assert_eq!(c.step(false, false).action, 1);
-        assert_eq!(c.step(false, false).action, 1);
-        assert_eq!(c.step(false, false).action, 2);
+        c.step(true, false, false);
+        assert_eq!(c.step(false, true, false).action, 1);
+        assert_eq!(c.step(false, false, false).action, 1);
+        assert_eq!(c.step(false, false, false).action, 1);
+        assert_eq!(c.step(false, false, false).action, 2);
     }
 
     #[test]
     fn dodge_is_safe_at_the_start_and_then_cools_down() {
         let mut c = combat();
-        let safe: Vec<u8> = (0..8).map(|i| c.step(false, i == 0).invulnerable).collect();
+        let safe: Vec<u8> = (0..8).map(|i| c.step(false, i == 0, false).invulnerable).collect();
         assert_eq!(safe, [1, 1, 1, 1, 1, 0, 0, 0]);
-        assert_eq!(c.step(false, true).action, 0);
+        assert_eq!(c.step(false, true, false).action, 0);
+    }
+
+    #[test]
+    fn parry_turns_a_blow_only_inside_its_window() {
+        for delay in 0..10 {
+            let mut c = combat();
+            assert_eq!(c.step(false, false, true).action, 3);
+            for _ in 0..delay {
+                c.step(false, false, false);
+            }
+            let expected = if delay < 4 { Defence::Parried } else { Defence::Hit };
+            assert_eq!(c.receive_blow(), expected, "delay {delay}");
+        }
+    }
+
+    #[test]
+    fn parry_frees_the_player_to_counter_at_once() {
+        let mut c = combat();
+        c.step(false, false, true);
+        assert_eq!(c.receive_blow(), Defence::Parried);
+        assert_eq!(c.receive_blow(), Defence::Hit); // One parry, one blow.
+        assert_eq!(c.step(true, false, false).action, 1);
+    }
+
+    #[test]
+    fn missed_parry_holds_the_player_until_it_ends() {
+        let mut c = combat();
+        c.step(false, false, true);
+        for _ in 0..9 {
+            assert_eq!(c.step(true, true, true).action, 3);
+        }
+        assert_ne!(c.step(false, false, false).action, 3);
+    }
+
+    #[test]
+    fn parry_cancels_an_attack_only_once_allowed() {
+        let mut c = combat();
+        c.step(true, false, false);
+        assert_eq!(c.step(false, false, true).action, 1);
+        assert_eq!(c.step(false, false, false).action, 1);
+        assert_eq!(c.step(false, false, false).action, 1);
+        assert_eq!(c.step(false, false, false).action, 3);
+    }
+
+    #[test]
+    fn dodge_evades_only_while_it_is_safe() {
+        let mut c = combat();
+        c.step(false, true, false);
+        assert_eq!(c.receive_blow(), Defence::Evaded);
+        for _ in 0..5 {
+            c.step(false, false, false);
+        }
+        assert_eq!(c.receive_blow(), Defence::Hit);
+        assert_eq!(combat().receive_blow(), Defence::Hit);
     }
 
     #[test]
@@ -317,6 +418,9 @@ mod tests {
         assert!(Combat::new(Config::default()).is_none());
         let mut c = config();
         c.dodge_safe_ticks = 99;
+        assert!(Combat::new(c).is_none());
+        let mut c = config();
+        c.parry_window = 99;
         assert!(Combat::new(c).is_none());
     }
 }

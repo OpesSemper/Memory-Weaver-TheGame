@@ -72,6 +72,7 @@ namespace MemoryWeaver.Game
         public Transform LookTarget { get; set; }
         public Transform Blade => blade;
         public Vector3 HandPosition => this[Joint.HandL].position;
+        public Vector3 StrikingHand => this[Joint.HandR].position;
 
         Transform this[Joint joint] => joints[(int)joint];
 

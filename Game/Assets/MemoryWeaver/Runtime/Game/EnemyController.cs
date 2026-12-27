@@ -33,20 +33,27 @@ namespace MemoryWeaver.Game
         [SerializeField] WeakLine weakLine;
         [SerializeField] GameObject shoulderMark;
 
+        /// <summary>How long before the blow the glint shows. Long enough to react, not only to guess.</summary>
+        public const int GlintTicks = 16;
+
         readonly System.Random _random = new(7);
         Encounter _encounter;
         Strike _strike;
         Vector3 _push;
         int _ticks, _pause, _staggerTicks, _circle = 1;
-        bool _spent;
+        bool _spent, _open;
 
         public event Action WindupStarted;
+        /// <summary>The moment to get ready for a parry.</summary>
+        public event Action Glinted;
         public event Action StrikeStarted;
 
         public Mover Mover { get; private set; }
         public Figure Figure => Mover.Figure;
         public EnemyState State { get; private set; } = EnemyState.Scripted;
         public WeakLine WeakLine => weakLine;
+        /// <summary>Thrown off balance by a parry: until it recovers, every hit counts as one on the weak line.</summary>
+        public bool IsOpen => _open && State == EnemyState.Stagger;
         /// <summary>1 is normal. Higher values shorten pauses and windups.</summary>
         public float Tempo { get; set; } = 1f;
 
@@ -74,8 +81,15 @@ namespace MemoryWeaver.Game
         public void Stagger(int ticks)
         {
             _staggerTicks = ticks;
+            _open = false;
             Enter(EnemyState.Stagger);
             Figure.Play(Poses.Stagger);
+        }
+
+        public void Open(int ticks)
+        {
+            Stagger(ticks);
+            _open = true;
         }
 
         /// <summary>A light hit only shakes the enemy when it is not already committed to a strike.</summary>
@@ -143,6 +157,7 @@ namespace MemoryWeaver.Game
         Vector3 Windup()
         {
             int length = Mathf.RoundToInt(_strike.windup / Mathf.Sqrt(Tempo));
+            if (_ticks == length - GlintTicks) Glinted?.Invoke();
             // It stops tracking just before the blow, which is the window to dodge.
             if (_ticks < length - 9) Mover.TurnToward(ToPlayer(), turnSpeed * 0.8f);
             if (_ticks >= length)
@@ -164,6 +179,7 @@ namespace MemoryWeaver.Game
                     // One blow, one outcome: dodging it is not undone when the safe ticks run out.
                     _spent = true;
                     _encounter.EnemyHit(_strike.damage, _strike.force);
+                    if (State != EnemyState.Strike) return Vector3.zero;     // parried
                 }
             }
             if (_ticks >= _strike.active) Enter(EnemyState.Recover);

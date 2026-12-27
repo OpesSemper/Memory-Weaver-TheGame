@@ -74,6 +74,14 @@ namespace MemoryWeaver.Tests
             Assert.That(Time.timeScale, Is.EqualTo(1));
         }
 
+        [Test]
+        public void EffectsRunBeforeTheirFirstBurst()
+        {
+            // Unity does not draw the first burst of a stopped system.
+            foreach (var system in Object.FindAnyObjectByType<Effects>().GetComponentsInChildren<ParticleSystem>())
+                Assert.That(system.isPlaying, system.name);
+        }
+
         [UnityTest]
         public IEnumerator FloorsKnowWhatTheyAreMadeOf()
         {
@@ -126,8 +134,9 @@ namespace MemoryWeaver.Tests
             yield return WaitUntil(() => _director.EndingShown != null, 80);
             Assert.That(_director.EndingShown, Is.EqualTo(ending));
             Assert.That(_pilot.LineHits, Is.GreaterThan(0), "The armour should be cut along the white line.");
+            Assert.That(_pilot.TimesParried, Is.GreaterThan(0), "A parry should turn a blow aside.");
             Assert.That(Time.timeScale, Is.EqualTo(Speed).Within(0.01f), "Slow motion should always end.");
-            Debug.Log($"Playthrough {ending}: {_pilot.Hits} hits, {_pilot.LineHits} on the line, evaded {_pilot.TimesEvaded}, hit {_pilot.TimesHit} times, forgotten {_pilot.TimesForgotten} times.");
+            Debug.Log($"Playthrough {ending}: {_pilot.Hits} hits, {_pilot.LineHits} on the line, evaded {_pilot.TimesEvaded}, parried {_pilot.TimesParried}, hit {_pilot.TimesHit} times, forgotten {_pilot.TimesForgotten} times.");
         }
 
         static IEnumerator WaitUntil(System.Func<bool> done, float seconds)

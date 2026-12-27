@@ -458,7 +458,7 @@ namespace MemoryWeaver.Game
                 hud.ShowPlayerPlate(_playerName);
                 hud.ShowEnemyPlate(Label("enemy"));
                 hud.SetObjective(objective);
-                hud.SetKeys("คลิกซ้าย โจมตี (ต่อได้ 3 จังหวะ)\nSpace หลบ (ยกเลิกท่าโจมตีได้)\nEsc ตั้งค่า   F1 ข้อมูลระบบ");
+                hud.SetKeys("คลิกซ้าย โจมตี (ต่อได้ 3 จังหวะ)\nคลิกขวา ปัด (กดเมื่อมือศัตรูวาบ)\nSpace หลบ (ยกเลิกท่าโจมตีได้)\nEsc ตั้งค่า   F1 ข้อมูลระบบ");
                 yield return encounter.Fight(phase);
                 hud.SetObjective(null);
                 hud.SetKeys(null);

@@ -24,7 +24,6 @@ namespace MemoryWeaver.Game
         Vector3 _lastStep;
 
         public ComboCounter Combo => _combo;
-        public int Evades { get; private set; }
 
         public void Initialise(PlayerController player, EnemyController enemy, Companion companion, Encounter encounter,
             CameraRig cameraRig, AudioDirector sound, Effects effects, Hud hud)
@@ -39,12 +38,15 @@ namespace MemoryWeaver.Game
             _hud = hud;
             player.Swung += OnSwing;
             player.Dodged += () => sound.Play("sfx_player_move_dodge", Bus.Sfx, player.Mover.Position, 1, 0.03f);
+            player.ParryStarted += () => sound.Play("sfx_weapon_sword_swing", Bus.Sfx, player.Mover.Position, 0.5f, 0.03f);
             enemy.WindupStarted += OnEnemyWindup;
+            enemy.Glinted += OnGlint;
             enemy.StrikeStarted += () => sound.Play("sfx_enemy_body_attack", Bus.Sfx, enemy.Mover.Position);
             companion.Casting += OnCast;
             encounter.EnemyWasHit += OnEnemyHit;
             encounter.PlayerWasHit += OnPlayerHit;
             encounter.PlayerEvaded += OnEvaded;
+            encounter.PlayerParried += OnParried;
             encounter.ArmourBroke += OnArmourBroke;
         }
 
@@ -124,12 +126,29 @@ namespace MemoryWeaver.Game
 
         void OnEvaded(Vector3 at)
         {
-            Evades++;
             _effects.Evade(at, _player.Mover.Forward);
             _player.Figure.Flash(0.35f);
             _sound.Play("syn_evade", Bus.Sfx, at);
             _hud.CallOut("หลบพ้น", 0.7f);
             Slow(0.3f, 0.28f);
+        }
+
+        void OnGlint()
+        {
+            Vector3 hand = _enemy.Figure.StrikingHand;
+            _effects.Glint(hand, EnemyController.GlintTicks * Time.fixedDeltaTime);
+            _sound.Play("syn_glint", Bus.Sfx, hand);
+        }
+
+        void OnParried(Vector3 at)
+        {
+            _effects.Parry(at, at - _player.Mover.Position);
+            _enemy.Figure.Flash(0.6f);
+            _sound.Play("syn_parry", Bus.Sfx, at, 1, 0.02f);
+            _sound.Play("sfx_enemy_body_hurt", Bus.Sfx, at, 0.7f);
+            _camera.Shake(0.4f);
+            _hud.CallOut("ปัดสำเร็จ สวนกลับได้", 1.2f);
+            Slow(0.3f, 0.35f);
         }
 
         void OnArmourBroke()

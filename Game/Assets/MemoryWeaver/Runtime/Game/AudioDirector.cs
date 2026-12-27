@@ -105,6 +105,8 @@ namespace MemoryWeaver.Game
             Add("syn_heartbeat", SynthClips.Heartbeat());
             Add("syn_rope", SynthClips.Rope());
             Add("syn_evade", SynthClips.Evade());
+            Add("syn_parry", SynthClips.Parry());
+            Add("syn_glint", SynthClips.Glint());
             for (int i = 0; i < 4; i++) Add("syn_foot_wood", SynthClips.WoodStep(i));
             for (int tier = 1; tier <= 3; tier++) Add("syn_combo_" + tier, SynthClips.ComboUp(tier));
 

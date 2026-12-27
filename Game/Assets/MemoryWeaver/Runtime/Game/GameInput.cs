@@ -11,8 +11,8 @@ namespace MemoryWeaver.Game
         const float MouseDegreesPerPixel = 0.09f;
 
         readonly InputActionMap _map = new("Demo");
-        readonly InputAction _move, _look, _stickLook, _attack, _dodge, _interact, _pause, _debug;
-        bool _attackQueued, _dodgeQueued;
+        readonly InputAction _move, _look, _stickLook, _attack, _dodge, _parry, _interact, _pause, _debug;
+        bool _attackQueued, _dodgeQueued, _parryQueued;
 
         public GameInput()
         {
@@ -24,7 +24,8 @@ namespace MemoryWeaver.Game
             _look = _map.AddAction("Look", InputActionType.Value, "<Mouse>/delta");
             _stickLook = _map.AddAction("StickLook", InputActionType.Value, "<Gamepad>/rightStick");
             _attack = Button("Attack", "<Mouse>/leftButton", "<Gamepad>/buttonWest");
-            _dodge = Button("Dodge", "<Keyboard>/space", "<Mouse>/rightButton", "<Gamepad>/buttonSouth");
+            _dodge = Button("Dodge", "<Keyboard>/space", "<Gamepad>/buttonSouth");
+            _parry = Button("Parry", "<Mouse>/rightButton", "<Gamepad>/leftShoulder");
             _interact = Button("Interact", "<Keyboard>/e", "<Keyboard>/enter", "<Gamepad>/buttonNorth");
             _pause = Button("Pause", "<Keyboard>/escape", "<Gamepad>/start");
             _debug = Button("Debug", "<Keyboard>/f1");
@@ -53,15 +54,17 @@ namespace MemoryWeaver.Game
         {
             if (_attack.WasPressedThisFrame()) QueueAttack();
             if (_dodge.WasPressedThisFrame()) QueueDodge();
+            if (_parry.WasPressedThisFrame()) QueueParry();
         }
 
         public void QueueAttack() => _attackQueued = true;
         public void QueueDodge() => _dodgeQueued = true;
+        public void QueueParry() => _parryQueued = true;
 
-        public (bool attack, bool dodge) TakePresses()
+        public (bool attack, bool dodge, bool parry) TakePresses()
         {
-            var presses = (_attackQueued, _dodgeQueued);
-            _attackQueued = _dodgeQueued = false;
+            var presses = (_attackQueued, _dodgeQueued, _parryQueued);
+            _attackQueued = _dodgeQueued = _parryQueued = false;
             return presses;
         }
 

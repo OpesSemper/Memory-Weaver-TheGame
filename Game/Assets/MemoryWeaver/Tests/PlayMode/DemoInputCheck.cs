@@ -32,7 +32,7 @@ namespace MemoryWeaver.Tests
         InputSettings.EditorInputBehaviorInPlayMode _editorBehavior;
 #endif
         Vector2 _pointer;
-        int _hits, _swings, _dodges;
+        int _hits, _swings, _dodges, _parries;
 
         public IReadOnlyList<string> Failures => _failures;
         public bool IsDone { get; private set; }
@@ -43,6 +43,7 @@ namespace MemoryWeaver.Tests
             _player = FindAnyObjectByType<PlayerController>();
             _player.Swung += _ => _swings++;
             _player.Dodged += () => _dodges++;
+            _player.ParryStarted += () => _parries++;
             _director.Encounter.EnemyWasHit += _ => _hits++;
             _background = InputSystem.settings.backgroundBehavior;
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
@@ -78,6 +79,10 @@ namespace MemoryWeaver.Tests
 
             yield return Press(Key.Space);
             yield return Expect("Space dodges", () => _dodges > 0, 1);
+            yield return new WaitForSeconds(1);
+            yield return MouseButtonIs(true, UnityEngine.InputSystem.LowLevel.MouseButton.Right);
+            yield return MouseButtonIs(false);
+            yield return Expect("the right button parries", () => _parries > 0, 1);
             yield return new WaitForSeconds(1);
             yield return WalkUntil(() => Vector3.Distance(_player.Mover.Position, _director.Encounter.EnemyPosition) < 1.9f, 10);
             for (int i = 0; i < 12 && _hits == 0; i++) yield return Attack();
@@ -175,10 +180,10 @@ namespace MemoryWeaver.Tests
             yield return MouseButtonIs(false);
         }
 
-        IEnumerator MouseButtonIs(bool down)
+        IEnumerator MouseButtonIs(bool down, UnityEngine.InputSystem.LowLevel.MouseButton button = UnityEngine.InputSystem.LowLevel.MouseButton.Left)
         {
             var state = new MouseState { position = _pointer };
-            InputSystem.QueueStateEvent(_mouse, down ? state.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left) : state);
+            InputSystem.QueueStateEvent(_mouse, down ? state.WithButton(button) : state);
             yield return null;
             yield return null;
         }

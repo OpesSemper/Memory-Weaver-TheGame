@@ -40,6 +40,7 @@ namespace MemoryWeaver.Game
 
         public event Action<uint> Swung;
         public event Action Dodged;
+        public event Action ParryStarted;
 
         public Mover Mover { get; private set; }
         public Figure Figure => Mover.Figure;
@@ -48,7 +49,6 @@ namespace MemoryWeaver.Game
         public bool HasControl { get; set; }
         /// <summary>Sword out, attacks and dodges allowed.</summary>
         public bool InCombat { get; private set; }
-        public bool IsInvulnerable => _snapshot.IsInvulnerable;
 
         public void Initialise(GameInput input, CameraRig cameraRig, Encounter encounter)
         {
@@ -78,6 +78,14 @@ namespace MemoryWeaver.Game
         }
 
         public HitResult ResolveHit(uint step, bool onWeakLine, CombatTarget target) => _session.ResolveHit(step, onWeakLine, target);
+
+        /// <summary>Asks the rules what a blow does right now, and plays the answer of a parry.</summary>
+        public Defence ReceiveBlow()
+        {
+            var defence = _session.ReceiveBlow();
+            if (defence == Defence.Parried) Figure.Play(Poses.Deflect);
+            return defence;
+        }
 
         public void TakeHit(Vector3 from, float force)
         {
@@ -123,20 +131,22 @@ namespace MemoryWeaver.Game
             }
             Figure.Paused = false;
 
-            var (attack, dodge) = _input.TakePresses();
+            var (attack, dodge, parry) = _input.TakePresses();
             bool acting = HasControl && InCombat && _stunTicks == 0;
-            _snapshot = _session.Step(attack && acting, dodge && acting);
+            _snapshot = _session.Step(attack && acting, dodge && acting, parry && acting);
             if (_stunTicks > 0) _stunTicks--;
 
             Vector3 wish = HasControl && _stunTicks == 0 ? _camera.Flatten(_input.Move) : Vector3.zero;
             if (_snapshot.swingId != _lastSwing) BeginSwing(wish);
             if (_snapshot.action == CombatAction.Dodge && (_lastAction != CombatAction.Dodge || _snapshot.tick == 0)) BeginDodge(wish);
+            if (_snapshot.action == CombatAction.Parry && (_lastAction != CombatAction.Parry || _snapshot.tick == 0)) BeginParry();
             _lastAction = _snapshot.action;
 
             Vector3 velocity = _snapshot.action switch
             {
                 CombatAction.Attack => SwingVelocity(),
                 CombatAction.Dodge => DodgeVelocity(),
+                CombatAction.Parry => _velocity = Vector3.zero,
                 _ => RunVelocity(wish),
             };
             if (_knockback > 0.05f)
@@ -171,6 +181,14 @@ namespace MemoryWeaver.Game
             if (wish.sqrMagnitude > 0.04f) Mover.FaceNow(_actionDirection);
             Figure.Play(Poses.Dodge(combat.dodgeTicks / 60f));
             Dodged?.Invoke();
+        }
+
+        void BeginParry()
+        {
+            // The guard always turns to the enemy, so the only skill asked for is timing.
+            if (_encounter.EnemyIsTargetable) Mover.FaceNow(_encounter.EnemyPosition - Mover.Position);
+            Figure.Play(Poses.Parry(combat.parryWindow / 60f, combat.parryTicks / 60f));
+            ParryStarted?.Invoke();
         }
 
         Vector3 SwingVelocity()

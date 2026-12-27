@@ -2,10 +2,10 @@
 
 mod rules;
 
-use rules::{resolve_hit, Combat, Config, HitResult, Snapshot, Target};
+use rules::{resolve_hit, Combat, Config, Defence, HitResult, Snapshot, Target};
 
 /// Bump whenever a struct or function below changes; Unity checks it at startup.
-pub const ABI_VERSION: u32 = 1;
+pub const ABI_VERSION: u32 = 2;
 
 #[no_mangle]
 pub extern "C" fn mw_combat_abi_version() -> u32 {
@@ -36,8 +36,17 @@ pub unsafe extern "C" fn mw_combat_free(combat: *mut Combat) {
 /// # Safety
 /// `combat` must be null or a live handle that no other thread is using.
 #[no_mangle]
-pub unsafe extern "C" fn mw_combat_step(combat: *mut Combat, attack: u8, dodge: u8) -> Snapshot {
-    combat.as_mut().map_or_else(Snapshot::default, |c| c.step(attack != 0, dodge != 0))
+pub unsafe extern "C" fn mw_combat_step(combat: *mut Combat, attack: u8, dodge: u8, parry: u8) -> Snapshot {
+    combat.as_mut().map_or_else(Snapshot::default, |c| c.step(attack != 0, dodge != 0, parry != 0))
+}
+
+/// Call once when an enemy's blow reaches the player. A null handle is hit.
+///
+/// # Safety
+/// `combat` must be null or a live handle that no other thread is using.
+#[no_mangle]
+pub unsafe extern "C" fn mw_combat_receive_blow(combat: *mut Combat) -> Defence {
+    combat.as_mut().map_or(Defence::Hit, Combat::receive_blow)
 }
 
 /// A null config leaves the target unchanged.

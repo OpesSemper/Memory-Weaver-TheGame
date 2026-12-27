@@ -61,6 +61,28 @@ namespace MemoryWeaver.Tests
         }
 
         [Test]
+        public void ParryTurnsABlowInsideItsWindowAndFreesTheNextAttack()
+        {
+            var config = CombatConfig.Default;
+            using var session = new CombatSession(config);
+            Assert.That(session.Step(false, false, true).action, Is.EqualTo(CombatAction.Parry));
+            Run(session, config.parryWindow - 1);
+            Assert.That(session.ReceiveBlow(), Is.EqualTo(Defence.Parried));
+            Assert.That(session.Step(true, false).action, Is.EqualTo(CombatAction.Attack));
+        }
+
+        [Test]
+        public void LateParryAndBareGuardAreHit()
+        {
+            var config = CombatConfig.Default;
+            using var session = new CombatSession(config);
+            Assert.That(session.ReceiveBlow(), Is.EqualTo(Defence.Hit));
+            session.Step(false, false, true);
+            Run(session, config.parryWindow);
+            Assert.That(session.ReceiveBlow(), Is.EqualTo(Defence.Hit));
+        }
+
+        [Test]
         public void ArmourTakesFullDamageOnlyOnTheWeakLine()
         {
             using var session = new CombatSession(CombatConfig.Default);

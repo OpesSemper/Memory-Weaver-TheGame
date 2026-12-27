@@ -16,6 +16,9 @@ namespace MemoryWeaver.Game
         [Tooltip("Ticks everyone holds still: glance, normal, critical, devastating.")]
         [SerializeField] int[] hitStopByTier = { 2, 3, 5, 9 };
         [SerializeField] int armourBreakStop = 8;
+        [SerializeField] int parryStop = 7;
+        [Tooltip("Ticks the enemy stays open after a parry.")]
+        [SerializeField] int openTicks = 90;
         [SerializeField] Bounds arena = new(Vector3.zero, new Vector3(10.4f, 6f, 16f));
 
         CombatTarget _enemyTarget;
@@ -30,6 +33,8 @@ namespace MemoryWeaver.Game
         public event Action<Vector3> PlayerWasHit;
         /// <summary>A blow reached the player during the safe part of a dodge.</summary>
         public event Action<Vector3> PlayerEvaded;
+        /// <summary>A blow was turned aside. The argument is where the weapons met.</summary>
+        public event Action<Vector3> PlayerParried;
         public event Action ArmourBroke;
         public event Action WeakLineShown;
 
@@ -97,7 +102,7 @@ namespace MemoryWeaver.Game
 
         public void PlayerHit(uint step)
         {
-            bool onLine = Enemy.WeakLine.IsHitFrom(PlayerPosition);
+            bool onLine = Enemy.IsOpen || Enemy.WeakLine.IsHitFrom(PlayerPosition);
             bool armoured = _enemyTarget.armour > 0;
             var result = Player.ResolveHit(step, onLine, _enemyTarget);
             _enemyTarget = result.target;
@@ -112,14 +117,22 @@ namespace MemoryWeaver.Game
             if (result.BrokeArmour) BreakArmour();
         }
 
-        /// <summary>The enemy's blow reached the player, who takes it or has dodged through it.</summary>
+        /// <summary>The enemy's blow reached the player, who takes it, dodges through it or turns it aside.</summary>
         public void EnemyHit(int damage, float force)
         {
             if (!IsFighting) return;
-            if (Player.IsInvulnerable)
+            switch (Player.ReceiveBlow())
             {
-                PlayerEvaded?.Invoke(PlayerPosition + Vector3.up * 1.1f);
-                return;
+                case Defence.Evaded:
+                    PlayerEvaded?.Invoke(PlayerPosition + Vector3.up * 1.1f);
+                    return;
+                case Defence.Parried:
+                    Vector3 toEnemy = (EnemyPosition - PlayerPosition).normalized;
+                    _hold = parryStop;
+                    Enemy.Open(openTicks);
+                    Enemy.Push(toEnemy, 4.5f);
+                    PlayerParried?.Invoke(PlayerPosition + toEnemy * 0.7f + Vector3.up * 1.35f);
+                    return;
             }
             _playerLeft = Mathf.Max(0, _playerLeft - damage);
             _hold = 4;

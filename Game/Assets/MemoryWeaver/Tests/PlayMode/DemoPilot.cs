@@ -29,6 +29,9 @@ namespace MemoryWeaver.Tests
         EnemyController _enemy;
         PlayerController _player;
         float _nextAttack, _nextRead;
+        int _strikes;
+
+        bool WillParry => _strikes % 2 == 0;
 
         /// <summary>Which option to take at the last choice of the story.</summary>
         public int LastChoice { get; set; }
@@ -42,6 +45,7 @@ namespace MemoryWeaver.Tests
         public int LineHits { get; private set; }
         public int TimesHit { get; private set; }
         public int TimesEvaded { get; private set; }
+        public int TimesParried { get; private set; }
         public int TimesForgotten { get; private set; }
 
         void Start()
@@ -57,6 +61,7 @@ namespace MemoryWeaver.Tests
             };
             _director.Encounter.PlayerWasHit += _ => TimesHit++;
             _director.Encounter.PlayerEvaded += _ => TimesEvaded++;
+            _director.Encounter.PlayerParried += _ => TimesParried++;
             if (_startMode is { } mode) StartCoroutine(StartSoon(mode));
         }
 
@@ -119,7 +124,9 @@ namespace MemoryWeaver.Tests
             if (rightSide && toEnemy.magnitude < 2.2f)
             {
                 Steer(toEnemy * 0.2f);
-                if (Time.time < _nextAttack) return;
+                // A swing cannot be broken off at once, so it waits for the blow like a careful player.
+                bool isWaiting = WillParry && _enemy.State == EnemyState.Windup;
+                if (isWaiting || Time.time < _nextAttack) return;
                 _director.Input.QueueAttack();
                 _nextAttack = Time.time + 0.2f;
                 return;
@@ -138,7 +145,11 @@ namespace MemoryWeaver.Tests
 
         void OnStrike()
         {
-            if (Fights && _director.Encounter.IsFighting) _director.Input.QueueDodge();
+            if (!Fights || !_director.Encounter.IsFighting) return;
+            // Takes turns, so every run uses both defences.
+            if (WillParry) _director.Input.QueueParry();
+            else _director.Input.QueueDodge();
+            _strikes++;
         }
 
         void Steer(Vector3 direction)

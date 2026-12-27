@@ -28,6 +28,8 @@ namespace MemoryWeaver.Combat
         public uint dodgeTicks;
         public uint dodgeSafeTicks;
         public uint dodgeCooldown;
+        public uint parryTicks;
+        public uint parryWindow;
         public uint bufferTicks;
         public int offLinePercent;
 
@@ -47,6 +49,8 @@ namespace MemoryWeaver.Combat
             dodgeTicks = 26,
             dodgeSafeTicks = 16,
             dodgeCooldown = 34,
+            parryTicks = 34,
+            parryWindow = 12,
             bufferTicks = 12,
             offLinePercent = 25,
         };
@@ -57,6 +61,15 @@ namespace MemoryWeaver.Combat
         Idle = 0,
         Attack = 1,
         Dodge = 2,
+        Parry = 3,
+    }
+
+    /// <summary>What a blow does to the player at this moment.</summary>
+    public enum Defence : uint
+    {
+        Hit = 0,
+        Evaded = 1,
+        Parried = 2,
     }
 
     [StructLayout(LayoutKind.Sequential)]

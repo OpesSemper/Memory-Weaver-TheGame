@@ -117,6 +117,25 @@ namespace MemoryWeaver.Game
             });
         }
 
+        /// <summary>A blow turned aside: a hard click and a ringing blade.</summary>
+        public static AudioClip Parry()
+        {
+            float[] ratio = { 1f, 1.62f, 2.41f, 3.37f, 4.63f };
+            float[] level = { 0.30f, 0.26f, 0.20f, 0.14f, 0.10f };
+            float[] decay = { 5f, 7f, 9f, 13f, 18f };
+            var noise = new System.Random(41);
+            return Make("parry", 0.9f, t =>
+            {
+                float v = ((float)noise.NextDouble() * 2 - 1) * Mathf.Exp(-t * 90) * 0.7f;
+                for (int i = 0; i < ratio.Length; i++) v += level[i] * Mathf.Exp(-decay[i] * t) * Mathf.Sin(2 * Mathf.PI * 1480f * ratio[i] * t);
+                return v * 0.42f;
+            });
+        }
+
+        /// <summary>The cue to parry: one short, high note.</summary>
+        public static AudioClip Glint() => Make("glint", 0.22f, t =>
+            (Mathf.Sin(2 * Mathf.PI * 2637 * t) + 0.4f * Mathf.Sin(2 * Mathf.PI * 3951 * t)) * Mathf.Exp(-t * 20) * 0.16f);
+
         /// <summary>A longer combo: two, three or four rising notes.</summary>
         public static AudioClip ComboUp(int tier)
         {

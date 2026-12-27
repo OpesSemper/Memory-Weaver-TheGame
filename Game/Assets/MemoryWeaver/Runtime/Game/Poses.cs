@@ -80,6 +80,27 @@ namespace MemoryWeaver.Game
             (Chest, 44, 0, -10), (Head, -34, 0, 8), (ArmR, 34, 0, 26), (ForeR, -24, 0, 0), (HandR, 40, 0, 0),
             (ArmL, -40, 0, -20), (ForeL, -70, 0, 0), (LegR, 44, 0, 8), (ShinR, 46, 0, 0), (LegL, -72, 0, -6), (ShinL, 84, 0, 0));
 
+        public static PoseKey[] Parry(float window, float total) => Keys((0, Block), (window, Block), (window + 0.08f, Lowered), (total, Guard));
+
+        // The blade stands upright in front of the body, held with both hands.
+        static readonly Pose Block = new(Hip(0, -0.16f, -0.04f),
+            (Hips, 0, 22, 0), (Chest, 2, -18, 0), (Head, 0, -6, 0),
+            (ArmR, -62, -34, 0), (ForeR, -62, 0, 0), (HandR, -48, 0, 24), (ArmL, -58, 40, 0), (ForeL, -74, 0, 0),
+            (LegR, 26, 0, 10), (ShinR, 30, 0, 0), (LegL, -36, 0, -8), (ShinL, 34, 0, 0));
+
+        // A missed parry leaves the blade low and the body open.
+        static readonly Pose Lowered = new(Hip(0, -0.14f, 0.04f),
+            (Hips, 0, 10, 0), (Chest, 18, -10, 0), (Head, -10, 0, 0),
+            (ArmR, -34, -10, 8), (ForeR, -26, 0, 0), (HandR, 44, 0, 0), (ArmL, -16, 0, -18), (ForeL, -36, 0, 0),
+            (LegR, 20, 0, 10), (ShinR, 26, 0, 0), (LegL, -32, 0, -8), (ShinL, 30, 0, 0));
+
+        static readonly Pose Thrown = new(Hip(0.02f, -0.12f, 0.12f),
+            (Hips, 0, 30, 0), (Chest, -6, 36, 0), (Head, 0, -50, 0),
+            (ArmR, -104, 58, 0), (ForeR, -18, 0, 0), (HandR, 10, 20, 0), (ArmL, -34, -30, -18), (ForeL, -40, 0, 0),
+            (LegR, 28, 0, 10), (ShinR, 26, 0, 0), (LegL, -44, 0, -8), (ShinL, 40, 0, 0));
+
+        public static readonly PoseKey[] Deflect = Keys((0, Thrown), (0.16f, Thrown), (0.42f, Guard));
+
         public static readonly PoseKey[] Hurt = Keys((0, Flinch()), (0.16f, Flinch()), (0.42f, Guard));
 
         static Pose Flinch() => new(Hip(0, -0.12f, -0.12f),
