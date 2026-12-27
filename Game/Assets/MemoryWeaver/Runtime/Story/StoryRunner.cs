@@ -12,11 +12,10 @@ namespace MemoryWeaver.Story
 
         readonly Dictionary<string, StoryNode> _nodes = new();
         readonly Dictionary<string, string> _state = new();
-        readonly string _playerName;
 
         public StoryRunner(StoryScript script, string playerName)
         {
-            _playerName = playerName;
+            PlayerName = playerName;
             foreach (var node in script.nodes)
                 if (!_nodes.TryAdd(node.id, node))
                     throw new FormatException($"Story node '{node.id}' appears twice.");
@@ -36,7 +35,9 @@ namespace MemoryWeaver.Story
 
         public string Get(string key) => _state.TryGetValue(key, out var value) ? value : "";
 
-        public string Fill(string text) => text?.Replace(PlayerNameToken, _playerName) ?? "";
+        public string PlayerName { get; }
+
+        public string Fill(string text) => text?.Replace(PlayerNameToken, PlayerName) ?? "";
 
         public List<StoryLine> Lines()
         {

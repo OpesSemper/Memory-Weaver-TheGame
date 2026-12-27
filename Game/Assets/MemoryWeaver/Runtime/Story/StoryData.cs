@@ -40,6 +40,8 @@ namespace MemoryWeaver.Story
         public StoryChoice[] choices = Array.Empty<StoryChoice>();
         public string to;
         public bool end;
+        /// <summary>Character creator categories to offer after the lines.</summary>
+        public string[] open = Array.Empty<string>();
     }
 
     /// <summary>Either a spoken line, or a cue that the game performs.</summary>

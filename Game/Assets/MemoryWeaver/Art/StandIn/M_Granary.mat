@@ -29,6 +29,7 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _OutlineFromBase: 0.6
     - _OutlineWidth: 1.6
     - _RampSoftness: 0.03
     - _RampThreshold: 0.5

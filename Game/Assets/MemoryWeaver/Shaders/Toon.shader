@@ -13,6 +13,7 @@ Shader "MemoryWeaver/Toon"
         _RimStrength ("Rim Strength", Range(0, 1)) = 0.25
         [HDR] _EmissionColor ("Emission", Color) = (0, 0, 0, 0)
         _OutlineColor ("Outline Color", Color) = (0.10, 0.09, 0.16, 1)
+        _OutlineFromBase ("Outline From Base Color", Range(0, 1)) = 0.6
         _OutlineWidth ("Outline Width (pixels at 1080p)", Range(0, 6)) = 2
         _Vanish ("Vanish", Range(0, 1)) = 0
         [HDR] _VanishColor ("Vanish Edge", Color) = (2.2, 2.3, 2.6, 1)
@@ -26,7 +27,7 @@ Shader "MemoryWeaver/Toon"
     CBUFFER_START(UnityPerMaterial)
         float4 _BaseMap_ST;
         half4 _BaseColor, _ShadeColor, _DeepShadeColor, _RimColor, _EmissionColor, _OutlineColor, _VanishColor;
-        half _RampThreshold, _RampSoftness, _RimStrength, _OutlineWidth, _Vanish;
+        half _RampThreshold, _RampSoftness, _RimStrength, _OutlineWidth, _OutlineFromBase, _Vanish;
     CBUFFER_END
 
     float Hash(float3 p)
@@ -177,6 +178,7 @@ Shader "MemoryWeaver/Toon"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
+                float2 uv : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -185,12 +187,16 @@ Shader "MemoryWeaver/Toon"
                 float4 positionCS : SV_POSITION;
                 float3 positionWS : TEXCOORD0;
                 half fog : TEXCOORD1;
+                half3 color : TEXCOORD2;
             };
 
             Varyings Vert(Attributes v)
             {
                 Varyings o;
                 UNITY_SETUP_INSTANCE_ID(v);
+                // A dark version of the surface colour reads as drawn; plain black does not.
+                half3 base = _BaseColor.rgb * SAMPLE_TEXTURE2D_LOD(_BaseMap, sampler_BaseMap, v.uv, 0).rgb;
+                o.color = lerp(_OutlineColor.rgb, base * _ShadeColor.rgb * 0.42, _OutlineFromBase);
                 o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
                 float4 clip = TransformWorldToHClip(o.positionWS);
                 float3 normalCS = mul((float3x3)UNITY_MATRIX_VP, TransformObjectToWorldNormal(v.normalOS));
@@ -207,7 +213,7 @@ Shader "MemoryWeaver/Toon"
             {
                 clip(_OutlineWidth - 0.01);
                 ClipVanish(i.positionWS);
-                return half4(MixFog(_OutlineColor.rgb, i.fog), 1);
+                return half4(MixFog(i.color, i.fog), 1);
             }
             ENDHLSL
         }

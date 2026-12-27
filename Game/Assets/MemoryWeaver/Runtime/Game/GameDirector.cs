@@ -27,6 +27,7 @@ namespace MemoryWeaver.Game
         [SerializeField] Effects effects;
         [SerializeField] Hud hud;
         [SerializeField] GameObject villagerTag;
+        [SerializeField] CharacterCreation creation;
 
         readonly Dictionary<string, string> _labels = new();
         GameInput _input;
@@ -43,14 +44,16 @@ namespace MemoryWeaver.Game
         public GameInput Input => _input;
         public Hud Hud => hud;
         public CameraRig CameraRig => cameraRig;
+        public CharacterCreation Creation => creation;
         /// <summary>Where the player is asked to walk, when the story waits for that.</summary>
         public Vector3? WalkGoal { get; private set; }
         /// <summary>The ending on screen, or null.</summary>
         public string EndingShown { get; private set; }
 
         public void Bind(Stage demoStage, PlayerController playerController, EnemyController enemyController, Companion eren,
-            Mover villagerMover, Encounter fight, CameraRig rig, AudioDirector audioDirector, Effects effect, Hud screen, GameObject tag)
+            Mover villagerMover, Encounter fight, CameraRig rig, AudioDirector audioDirector, Effects effect, Hud screen, GameObject tag, CharacterCreation characterCreation)
         {
+            creation = characterCreation;
             stage = demoStage;
             player = playerController;
             enemy = enemyController;
@@ -78,10 +81,11 @@ namespace MemoryWeaver.Game
             companion.Initialise(encounter);
             cameraRig.Initialise(_input, player.Mover);
             hud.Initialise(_input, sound);
+            creation.Initialise(hud, stage, player, companion, cameraRig, sound);
             companion.Mover.IgnoreCollisionWith(player.Mover);
             companion.Mover.IgnoreCollisionWith(enemy.Mover);
 
-            hud.StartRequested += (name, toFight) => StartCoroutine(Begin(name, toFight));
+            hud.StartRequested += mode => StartCoroutine(Begin(mode));
             hud.ResumeRequested += () => SetPaused(false);
             hud.TitleRequested += Reload;
             hud.QuitRequested += Application.Quit;
@@ -94,6 +98,7 @@ namespace MemoryWeaver.Game
             encounter.PlayerWasHit += OnPlayerHit;
             encounter.ArmourBroke += OnArmourBroke;
 
+            Debug.Log($"Rust combat rules loaded, ABI {CombatSession.NativeAbiVersion}. Sounds loaded: {sound.LoadedClips}.");
             PlaceTitle();
         }
 
@@ -143,31 +148,32 @@ namespace MemoryWeaver.Game
             player.SetCombat(false);
             villagerTag.SetActive(false);
             sound.SetMusic(true, false);
-            Vector3 focus = stage.bench.position + new Vector3(1.5f, 2.1f, 0);
-            cameraRig.Shot(focus + new Vector3(3.5f, 0.6f, 11f), focus);
-            hud.ShowTitle(true);
+            cameraRig.Shot(stage.titleCamera.position, stage.titleCamera.position + stage.titleCamera.forward);
+            hud.ShowTitle(creation.HasSaved ? creation.Choices.name : null);
         }
 
         // ------------------------------------------------------------ story
 
-        IEnumerator Begin(string playerName, bool toFight)
+        IEnumerator Begin(StartMode mode)
         {
+            if (!_atTitle) yield break;
+            _atTitle = false;
             string path = Path.Combine(Application.streamingAssetsPath, StoryFile);
             if (!File.Exists(path))
             {
-                hud.ShowTitle(false);
+                hud.HideTitle();
                 yield return hud.Menu("ไม่พบไฟล์บท", $"วางไฟล์ {StoryFile} ใน StreamingAssets แล้วเปิดเกมใหม่", new[] { "กลับหน้าแรก" }, _ => Reload());
                 yield break;
             }
             var script = StoryRunner.Parse(File.ReadAllText(path));
             foreach (var label in script.labels) _labels[label.key] = label.value;
-            _playerName = playerName;
-            _runner = new StoryRunner(script, playerName);
-            _atTitle = false;
             yield return hud.Fade(Palette.Night, 0, 1, 0.5f);
-            hud.ShowTitle(false);
+            hud.HideTitle();
+            if (mode == StartMode.NewCharacter) yield return creation.Run();
+            _playerName = creation.Choices.name;
+            _runner = new StoryRunner(script, _playerName);
             cameraRig.EndTalk();
-            if (toFight)
+            if (mode == StartMode.Fight)
                 while (_runner.Current.id != FightNode)
                 {
                     var choices = _runner.Choices();
@@ -194,7 +200,7 @@ namespace MemoryWeaver.Game
                     else
                     {
                         Frame(line.who);
-                        yield return hud.Say(DisplayName(line.who), _runner.Fill(line.text));
+                        yield return hud.Say(DisplayName(line.who), Fill(line.text));
                     }
                 }
                 if (node.end)
@@ -310,7 +316,7 @@ namespace MemoryWeaver.Game
                     break;
                 case "inspect_tag":
                     companion.Figure.Play(Poses.GiveHand);
-                    yield return hud.InspectTag(_runner.Fill(Label("tag_front")), $"‘{Label("tag_back")}’");
+                    yield return hud.InspectTag(Fill(Label("tag_front")), $"‘{Label("tag_back")}’");
                     break;
                 case "knot_rhythm":
                     yield return hud.TieKnot();
@@ -745,6 +751,8 @@ namespace MemoryWeaver.Game
         // ------------------------------------------------------------ helpers
 
         string Label(string key) => _labels.TryGetValue(key, out string value) ? value : key;
+
+        string Fill(string text) => text.Replace(StoryRunner.PlayerNameToken, Hud.Plain(_playerName));
 
         string DisplayName(string who) => who == Label("partner") ? _playerName : who;
 

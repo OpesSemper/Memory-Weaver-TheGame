@@ -34,6 +34,9 @@ namespace MemoryWeaver.Game
         [SerializeField] Light fill;
 
         [Header("Marks")]
+        public Transform titleCamera;
+        public Transform creatorPlayer;
+        public Transform creatorCompanion;
         public Transform eveningPlayer;
         public Transform eveningCompanion;
         public Transform bench;

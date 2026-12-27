@@ -14,6 +14,7 @@ namespace MemoryWeaver.EditorTools
 
         readonly Dictionary<string, Material> _materials = new();
         readonly Dictionary<string, Mesh> _meshes = new();
+        List<GameObject> _recording;
 
         public sealed class Look
         {
@@ -22,6 +23,8 @@ namespace MemoryWeaver.EditorTools
             public bool Face = true, Coated = true;
             public int HairStyle;
             public bool Sword;
+            /// <summary>Builds every body, face and hair option of the character creator, instead of one of each.</summary>
+            public bool Modular;
         }
 
         public Material Toon(string name, Color color, float outline = 2f, Texture2D map = null, Color? emission = null)
@@ -107,13 +110,14 @@ namespace MemoryWeaver.EditorTools
             return Place(part, parent, position, scale, material, angles);
         }
 
-        static GameObject Place(GameObject part, Transform parent, Vector3 position, Vector3 scale, Material material, Vector3 angles)
+        GameObject Place(GameObject part, Transform parent, Vector3 position, Vector3 scale, Material material, Vector3 angles)
         {
             part.transform.SetParent(parent, false);
             part.transform.localPosition = position;
             part.transform.localRotation = Quaternion.Euler(angles);
             part.transform.localScale = scale;
             part.GetComponent<MeshRenderer>().sharedMaterial = material;
+            _recording?.Add(part);
             return part;
         }
 
@@ -164,43 +168,82 @@ namespace MemoryWeaver.EditorTools
             Material skin = Toon(name + "Skin", look.Skin), coat = Toon(name + "Coat", look.Coat), trim = Toon(name + "Trim", look.Trim);
             Material legs = Toon(name + "Legs", look.Legs), boots = Toon(name + "Boots", look.Boots);
 
-            // trunk
-            Part(PrimitiveType.Sphere, hips, new Vector3(0, 0.02f, 0) * k, new Vector3(0.31f * w, 0.22f, 0.23f * w) * k, look.Coated ? coat : legs);
-            Part(PrimitiveType.Sphere, hips, new Vector3(0, neck * 0.24f, 0), new Vector3(0.27f * w * k, neck * 0.62f, 0.20f * w * k), coat);
-            Part(PrimitiveType.Sphere, chest, new Vector3(0, neck * 0.25f, 0), new Vector3(0.38f * w * k, neck * 0.82f, 0.255f * w * k), coat);
-            Part(PrimitiveType.Capsule, chest, new Vector3(0, neck * 0.62f, 0), new Vector3(0.10f * k, 0.09f * k, 0.10f * k), skin);
-            if (look.Coated)
+            var skull = BuildSkull(head, look, skin);
+            if (look.Modular)
             {
-                var skirt = Frustum(name + "Skirt", 0.235f * w * k, 0.145f * w * k, leg * 0.46f, 20);
-                Part(skirt, hips, new Vector3(0, -leg * 0.40f, 0), new Vector3(1, 1, 0.82f), coat);
-                Part(Frustum(name + "Hem", 0.242f * w * k, 0.236f * w * k, 0.035f * k, 20), hips, new Vector3(0, -leg * 0.41f, 0), new Vector3(1, 1, 0.82f), trim);
-                Part(Frustum(name + "Belt", 0.158f * w * k, 0.153f * w * k, 0.05f * k, 20), hips, new Vector3(0, 0.055f * k, 0), new Vector3(1, 1, 0.80f), trim);
-                Part(Frustum(name + "Collar", 0.10f * k, 0.078f * k, 0.07f * k, 16), chest, new Vector3(0, neck * 0.56f, 0), Vector3.one, trim);
+                var parts = new List<PartnerLook.Part>();
+                void Option(string category, string mesh, System.Action build)
+                {
+                    _recording = new List<GameObject>();
+                    build();
+                    foreach (var item in _recording) item.name = mesh + " " + item.name;
+                    parts.Add(new PartnerLook.Part { category = category, mesh = mesh, objects = _recording.ToArray() });
+                    _recording = null;
+                }
+                Option(CharacterOptions.Body, "PC_Body_A", () => BuildBody(0.94f, "A"));
+                Option(CharacterOptions.Body, "PC_Body_B", () => BuildBody(1.13f, "B"));
+                Option(CharacterOptions.Face, "PC_Face_01", () => BuildFace(name, skull, look, sharp: true));
+                Option(CharacterOptions.Face, "PC_Face_02", () => BuildFace(name, skull, look, sharp: false));
+                foreach (var (mesh, style) in new[] { ("PC_Hair_01", 1), ("PC_Hair_02", 5), ("PC_Hair_03", 2), ("PC_Hair_04", 4) })
+                    Option(CharacterOptions.Hair, mesh, () => BuildHair(name, skull, look, style));
+                var tints = new List<PartnerLook.Tint>();
+                foreach (var (slot, material) in new[]
+                {
+                    (PartnerLook.Slot.Skin, skin), (PartnerLook.Slot.Hair, Toon(name + "Hair", look.Hair)), (PartnerLook.Slot.Eye, Toon(name + "Iris", look.Trim)),
+                    (PartnerLook.Slot.ClothMain, coat), (PartnerLook.Slot.ClothTrim, trim),
+                    (PartnerLook.Slot.Fixed, legs), (PartnerLook.Slot.Fixed, boots),
+                })
+                    tints.Add(new PartnerLook.Tint { slot = slot, renderers = System.Array.FindAll(visual.GetComponentsInChildren<Renderer>(), r => r.sharedMaterial == material) });
+                root.AddComponent<PartnerLook>().Bind(parts, tints);
             }
-
-            // limbs
-            foreach (var (arm, foreArm, hand) in new[] { (armR, foreR, handR), (armL, foreL, handL) })
+            else
             {
-                float side = arm == armR ? 1 : -1;
-                Part(PrimitiveType.Sphere, arm, Vector3.zero, Vector3.one * (0.125f * k * w), coat);
-                Limb(arm, upper, 0.105f * k * w, coat);
-                Limb(foreArm, fore, 0.085f * k * w, coat);
-                if (look.Coated) Part(Frustum(name + "Cuff", 0.052f * k * w, 0.046f * k * w, 0.05f * k, 14), foreArm, Vector3.down * (fore * 0.96f), Vector3.one, trim);
-                Part(PrimitiveType.Sphere, hand, new Vector3(0, -0.035f * k, 0), new Vector3(0.062f, 0.095f, 0.075f) * k, skin);
-                if (!look.Face)
-                    for (int i = 0; i < 4; i++)
-                        Part(Frustum("Claw", 0.013f, 0.002f, 0.17f, 8), hand, new Vector3(0, -0.07f, -0.036f + i * 0.024f), Vector3.one, skin, new Vector3(180 + (i - 1.5f) * 9, 0, side * 6));
-            }
-            foreach (var (thighBone, shinBone) in new[] { (legR, shinR), (legL, shinL) })
-            {
-                Limb(thighBone, thigh, 0.145f * k * w, legs);
-                Limb(shinBone, shin, 0.105f * k * w, legs);
+                BuildBody(w, "");
                 if (look.Face)
-                    Part(Frustum(name + "Boot", 0.060f * k * w, 0.068f * k * w, shin * 0.62f, 14), shinBone, Vector3.down * (shin * 0.95f), Vector3.one, boots);
-                Part(PrimitiveType.Sphere, shinBone, new Vector3(0, -shin + 0.04f * k, 0.045f * k), new Vector3(0.105f * w, 0.085f, 0.25f) * k, boots);
+                {
+                    BuildFace(name, skull, look, sharp: false);
+                    BuildHair(name, skull, look, look.HairStyle);
+                }
             }
 
-            BuildHead(name, head, look, skin);
+            void BuildBody(float girth, string tag)
+            {
+                // trunk
+                Part(PrimitiveType.Sphere, hips, new Vector3(0, 0.02f, 0) * k, new Vector3(0.31f * girth, 0.22f, 0.23f * girth) * k, look.Coated ? coat : legs);
+                Part(PrimitiveType.Sphere, hips, new Vector3(0, neck * 0.24f, 0), new Vector3(0.27f * girth * k, neck * 0.62f, 0.20f * girth * k), coat);
+                Part(PrimitiveType.Sphere, chest, new Vector3(0, neck * 0.25f, 0), new Vector3(0.38f * girth * k, neck * 0.82f, 0.255f * girth * k), coat);
+                Part(PrimitiveType.Capsule, chest, new Vector3(0, neck * 0.62f, 0), new Vector3(0.10f * k, 0.09f * k, 0.10f * k), skin);
+                if (look.Coated)
+                {
+                    var skirt = Frustum(name + tag + "Skirt", 0.235f * girth * k, 0.145f * girth * k, leg * 0.46f, 20);
+                    Part(skirt, hips, new Vector3(0, -leg * 0.40f, 0), new Vector3(1, 1, 0.82f), coat);
+                    Part(Frustum(name + tag + "Hem", 0.242f * girth * k, 0.236f * girth * k, 0.035f * k, 20), hips, new Vector3(0, -leg * 0.41f, 0), new Vector3(1, 1, 0.82f), trim);
+                    Part(Frustum(name + tag + "Belt", 0.158f * girth * k, 0.153f * girth * k, 0.05f * k, 20), hips, new Vector3(0, 0.055f * k, 0), new Vector3(1, 1, 0.80f), trim);
+                    Part(Frustum(name + tag + "Collar", 0.10f * k, 0.078f * k, 0.07f * k, 16), chest, new Vector3(0, neck * 0.56f, 0), Vector3.one, trim);
+                }
+
+                // limbs
+                foreach (var (arm, foreArm, hand) in new[] { (armR, foreR, handR), (armL, foreL, handL) })
+                {
+                    float side = arm == armR ? 1 : -1;
+                    Part(PrimitiveType.Sphere, arm, Vector3.zero, Vector3.one * (0.125f * k * girth), coat);
+                    Limb(arm, upper, 0.105f * k * girth, coat);
+                    Limb(foreArm, fore, 0.085f * k * girth, coat);
+                    if (look.Coated) Part(Frustum(name + tag + "Cuff", 0.052f * k * girth, 0.046f * k * girth, 0.05f * k, 14), foreArm, Vector3.down * (fore * 0.96f), Vector3.one, trim);
+                    Part(PrimitiveType.Sphere, hand, new Vector3(0, -0.035f * k, 0), new Vector3(0.062f, 0.095f, 0.075f) * k, skin);
+                    if (!look.Face)
+                        for (int i = 0; i < 4; i++)
+                            Part(Frustum("Claw", 0.013f, 0.002f, 0.17f, 8), hand, new Vector3(0, -0.07f, -0.036f + i * 0.024f), Vector3.one, skin, new Vector3(180 + (i - 1.5f) * 9, 0, side * 6));
+                }
+                foreach (var (thighBone, shinBone) in new[] { (legR, shinR), (legL, shinL) })
+                {
+                    Limb(thighBone, thigh, 0.145f * k * girth, legs);
+                    Limb(shinBone, shin, 0.105f * k * girth, legs);
+                    if (look.Face)
+                        Part(Frustum(name + tag + "Boot", 0.060f * k * girth, 0.068f * k * girth, shin * 0.62f, 14), shinBone, Vector3.down * (shin * 0.95f), Vector3.one, boots);
+                    Part(PrimitiveType.Sphere, shinBone, new Vector3(0, -shin + 0.04f * k, 0.045f * k), new Vector3(0.105f * girth, 0.085f, 0.25f) * k, boots);
+                }
+            }
 
             GameObject sword = null;
             Transform blade = handR;
@@ -227,38 +270,45 @@ namespace MemoryWeaver.EditorTools
                 Part(PrimitiveType.Capsule, bone, Vector3.down * (length / 2), new Vector3(width, length / 2 + width * 0.28f, width), material);
         }
 
-        void BuildHead(string name, Transform head, Look look, Material skin)
+        Transform BuildSkull(Transform head, Look look, Material skin)
         {
-            float s = look.HeadSize;
-            var centre = new Vector3(0, s * 0.52f, 0.01f);
             var skull = new GameObject("Skull").transform;
             skull.SetParent(head, false);
-            skull.localPosition = centre;
-            skull.localScale = Vector3.one * s;
+            skull.localPosition = new Vector3(0, look.HeadSize * 0.52f, 0.01f);
+            skull.localScale = Vector3.one * look.HeadSize;
             Part(PrimitiveType.Sphere, skull, new Vector3(0, 0.04f, -0.02f), look.Face ? new Vector3(0.80f, 0.90f, 0.86f) : new Vector3(0.66f, 1.08f, 0.72f), skin);
-            if (!look.Face) return;
-            Part(PrimitiveType.Sphere, skull, new Vector3(0, -0.20f, 0.07f), new Vector3(0.52f, 0.52f, 0.58f), skin);
+            if (look.Face) Part(PrimitiveType.Sphere, skull, new Vector3(0, -0.20f, 0.07f), new Vector3(0.52f, 0.52f, 0.58f), skin);
+            return skull;
+        }
 
+        /// <summary>Sharp eyes are lower and slanted; soft ones are round with raised brows.</summary>
+        void BuildFace(string name, Transform skull, Look look, bool sharp)
+        {
             Material ink = Toon("Ink", Palette.Ink, 0), white = Toon("EyeWhite", Palette.Cloud, 0), iris = Toon(name + "Iris", look.Trim, 0);
+            float tall = sharp ? 0.76f : 1.04f, slant = sharp ? 11 : 2;
             foreach (float side in new[] { -1f, 1f })
             {
                 var eye = new GameObject("Eye").transform;
                 eye.SetParent(skull, false);
                 eye.localPosition = new Vector3(side * 0.165f, -0.02f, 0.355f);
-                eye.localRotation = Quaternion.Euler(0, side * 21, 0);
-                Part(PrimitiveType.Sphere, eye, Vector3.zero, new Vector3(0.155f, 0.165f, 0.05f), white);
-                Part(PrimitiveType.Sphere, eye, new Vector3(0, -0.004f, 0.012f), new Vector3(0.095f, 0.150f, 0.05f), iris);
-                Part(PrimitiveType.Sphere, eye, new Vector3(0, -0.008f, 0.020f), new Vector3(0.048f, 0.080f, 0.045f), ink);
-                Part(PrimitiveType.Sphere, eye, new Vector3(-0.018f, 0.034f, 0.040f), Vector3.one * 0.026f, white);
-                Part(PrimitiveType.Capsule, eye, new Vector3(0, 0.082f, 0.006f), new Vector3(0.026f, 0.092f, 0.045f), ink, new Vector3(0, 0, 90 - side * 7));
-                Part(PrimitiveType.Capsule, eye, new Vector3(0, 0.150f, 0.004f), new Vector3(0.018f, 0.072f, 0.03f), Toon(name + "Hair", look.Hair), new Vector3(0, 0, 90 - side * 5));
+                eye.localRotation = Quaternion.Euler(0, side * 21, side * slant * 0.5f);
+                Part(PrimitiveType.Sphere, eye, Vector3.zero, new Vector3(0.155f, 0.165f * tall, 0.05f), white);
+                Part(PrimitiveType.Sphere, eye, new Vector3(0, -0.004f, 0.012f), new Vector3(0.095f, 0.150f * tall, 0.05f), iris);
+                Part(PrimitiveType.Sphere, eye, new Vector3(0, -0.008f, 0.020f), new Vector3(0.048f, 0.080f * tall, 0.045f), ink);
+                Part(PrimitiveType.Sphere, eye, new Vector3(-0.018f, 0.034f * tall, 0.040f), Vector3.one * 0.026f, white);
+                Part(PrimitiveType.Capsule, eye, new Vector3(0, 0.082f * tall, 0.006f), new Vector3(0.026f, 0.092f, 0.045f), ink, new Vector3(0, 0, 90 - side * 7));
+                Part(PrimitiveType.Capsule, eye, new Vector3(0, sharp ? 0.118f : 0.156f, 0.004f), new Vector3(sharp ? 0.022f : 0.016f, 0.072f, 0.03f), Toon(name + "Hair", look.Hair), new Vector3(0, 0, 90 + side * (sharp ? 7 : -7)));
             }
             Part(PrimitiveType.Capsule, skull, new Vector3(0, -0.285f, 0.345f), new Vector3(0.012f, 0.042f, 0.012f), ink, new Vector3(0, 0, 90));
+        }
 
+        /// <summary>1 short and messy, 2 long and tied back, 3 short with a beard, 4 short waves, 5 bob to the shoulder.</summary>
+        void BuildHair(string name, Transform skull, Look look, int style)
+        {
             Material hair = Toon(name + "Hair", look.Hair);
             Part(PrimitiveType.Sphere, skull, new Vector3(0, 0.13f, -0.075f), new Vector3(0.93f, 0.90f, 0.93f), hair);
             var lockMesh = Frustum("Lock", 0.5f, 0.02f, 1f, 7);
-            var random = new System.Random(look.HairStyle);
+            var random = new System.Random(style);
             float R(float min, float max) => min + (float)random.NextDouble() * (max - min);
             void Lock(float azimuth, float elevation, float length, float width, float droop)
             {
@@ -268,11 +318,16 @@ namespace MemoryWeaver.EditorTools
                 var piece = Part(lockMesh, skull, from, new Vector3(width, length, width * 0.55f), hair);
                 piece.transform.localRotation = Quaternion.LookRotation(Vector3.Cross(direction, Quaternion.Euler(0, azimuth, 0) * Vector3.right), direction);
             }
-            for (int i = 0; i < 11; i++) Lock(-150 + i * 30 + R(-8, 8) + 180, R(-22, -5), R(0.30f, 0.44f), 0.26f, look.HairStyle == 1 ? 0.7f : 1.6f);
-            for (int i = 0; i < 9; i++) Lock(i * 40 + R(-9, 9), R(35, 58), R(0.26f, 0.38f), 0.28f, look.HairStyle == 1 ? 0.1f : 0.8f);
-            for (int i = 0; i < 6; i++) Lock(-50 + i * 20, 24, look.HairStyle == 3 ? 0.16f : R(0.25f, 0.33f), 0.18f, 2.4f);
-            if (look.HairStyle == 2) Lock(180, -18, 0.75f, 0.20f, 1.9f);
-            if (look.HairStyle == 3)
+            bool isBob = style == 5;
+            for (int i = 0; i < 11; i++) Lock(30 + i * 30 + R(-8, 8), R(-22, -5), isBob ? R(0.74f, 0.84f) : R(0.30f, 0.44f), isBob ? 0.32f : 0.26f, isBob ? 5f : style == 1 ? 0.7f : 1.6f);
+            for (int i = 0; i < 9; i++) Lock(i * 40 + R(-9, 9), R(35, 58), R(0.26f, 0.38f), 0.28f, style == 1 ? 0.1f : isBob ? 2f : 0.8f);
+            for (int i = 0; i < 6; i++) Lock(-50 + i * 20, 38, style == 3 ? 0.16f : R(0.20f, 0.29f), 0.18f, 1.7f);
+            if (style == 2)
+            {
+                Part(PrimitiveType.Sphere, skull, new Vector3(0, 0.02f, -0.56f), Vector3.one * 0.17f, Toon(name + "Trim", look.Trim));
+                for (int i = 0; i < 3; i++) Lock(172 + i * 8, -14, 1.35f - i * 0.12f, 0.24f, 2.6f);
+            }
+            if (style == 3)
                 for (int i = 0; i < 7; i++)
                     Part(lockMesh, skull, Quaternion.Euler(0, -66 + i * 22, 0) * new Vector3(0, -0.30f, 0.27f), new Vector3(0.17f, 0.18f, 0.12f), hair, new Vector3(168, -66 + i * 22, 0));
         }

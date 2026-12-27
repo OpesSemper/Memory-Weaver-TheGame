@@ -3,40 +3,38 @@ using System.Collections;
 using System.Collections.Generic;
 using MemoryWeaver.Story;
 using UnityEngine;
-using UnityEngine.TextCore.Text;
 using UnityEngine.UIElements;
 
 namespace MemoryWeaver.Game
 {
+    public enum StartMode { Story, NewCharacter, Fight }
+
     /// <summary>Every screen of the demo. Built in code, styled by Hud.uss.</summary>
     [RequireComponent(typeof(UIDocument))]
     public sealed class Hud : MonoBehaviour
     {
         const float LettersPerSecond = 46f;
 
-        [SerializeField] FontAsset font;
-
         VisualElement _root, _dialogue, _choices, _playerPlate, _enemyPlate, _playerFill, _healthFill, _armourFill, _armourBar, _crosshair;
         VisualElement _title, _modal, _fade, _pause;
         Label _speaker, _line, _more, _playerName, _enemyName, _objective, _keys, _prompt, _callout, _debug;
-        TextField _nameField;
+        Button _continueButton;
+        CreatorPanel _creator;
         GameInput _input;
         AudioDirector _audio;
         bool _continue;
         float _calloutLeft;
 
-        public event Action<string, bool> StartRequested;
+        public event Action<StartMode> StartRequested;
         public event Action ResumeRequested, TitleRequested, QuitRequested;
 
         /// <summary>True while a screen needs the mouse pointer.</summary>
-        public bool NeedsPointer => IsShown(_title) || IsShown(_choices) || IsShown(_modal) && _modalNeedsPointer || IsShown(_pause);
+        public bool NeedsPointer => IsShown(_title) || IsShown(_choices) || IsShown(_modal) && _modalNeedsPointer || IsShown(_pause) || _creator is { IsOpen: true };
         bool _modalNeedsPointer;
 
         public bool IsPaused => IsShown(_pause);
         public bool IsWaitingForContinue { get; private set; }
         public IReadOnlyList<VisualElement> OpenChoices { get; private set; } = Array.Empty<VisualElement>();
-
-        public void Bind(FontAsset fontAsset) => font = fontAsset;
 
         public void Initialise(GameInput input, AudioDirector audioDirector)
         {
@@ -46,16 +44,17 @@ namespace MemoryWeaver.Game
         }
 
         /// <summary>Starts the game as the title buttons do. Used by tests.</summary>
-        public void RequestStart(bool toFight) => StartRequested?.Invoke(PlayerName(), toFight);
+        public void RequestStart(StartMode mode) => StartRequested?.Invoke(mode);
 
         /// <summary>What a click on the dialogue box does. Also used by tests.</summary>
         public void Continue() => _continue = true;
 
         void Awake()
         {
-            _root = GetComponent<UIDocument>().rootVisualElement;
-            _root.AddToClassList("root");
-            _root.style.unityFontDefinition = FontDefinition.FromSDFFont(font);
+            var screen = GetComponent<UIDocument>().rootVisualElement;
+            screen.AddToClassList("root");
+            _root = Add(screen, "fill");
+            StartCoroutine(HudFont.Apply(screen, _root));
             BuildCombat();
             BuildDialogue();
             _modal = Add(_root, "fill", "shade", "center");
@@ -77,21 +76,16 @@ namespace MemoryWeaver.Game
 
         void BuildTitle()
         {
-            _title = Add(_root, "fill", "center");
+            _title = Add(_root, "fill", "title");
             var card = Add(_title, "title-card");
             Text(card, "Memory Weaver", "title-name");
             Text(card, "เดโมทดสอบระบบ", "title-sub");
-            Text(card, "ชื่อของคุณ (สลักลงบนป้าย)", "field-label");
-            _nameField = new TextField { maxLength = 16, value = "นิม" };
-            _nameField.AddToClassList("name-field");
-            card.Add(_nameField);
-            NewButton(card, "เริ่มเกม", () => StartRequested?.Invoke(PlayerName(), false));
-            NewButton(card, "ข้ามไปการต่อสู้", () => StartRequested?.Invoke(PlayerName(), true));
+            _continueButton = NewButton(card, "", () => StartRequested?.Invoke(StartMode.Story));
+            NewButton(card, "สร้างตัวละครใหม่", () => StartRequested?.Invoke(StartMode.NewCharacter));
+            NewButton(card, "ข้ามไปการต่อสู้", () => StartRequested?.Invoke(StartMode.Fight));
             NewButton(card, "ตั้งค่าเสียงและเมาส์", () => ShowPause(true, fromTitle: true));
             NewButton(card, "ออกจากเกม", () => QuitRequested?.Invoke());
         }
-
-        string PlayerName() => string.IsNullOrWhiteSpace(_nameField.value) ? "นิม" : _nameField.value.Trim();
 
         void BuildDialogue()
         {
@@ -137,7 +131,27 @@ namespace MemoryWeaver.Game
 
         // ------------------------------------------------------------ screens
 
-        public void ShowTitle(bool show) => Show(_title, show);
+        /// <summary>Shows the title. With a saved character, the first button goes on as that person.</summary>
+        public void ShowTitle(string savedName)
+        {
+            _continueButton.text = savedName == null ? "" : $"เล่นเป็น {Plain(savedName)}";
+            Show(_continueButton, savedName != null);
+            Show(_title, true);
+        }
+
+        public void HideTitle() => Show(_title, false);
+
+        public CreatorPanel CreateCreatorPanel(CharacterOptions options)
+        {
+            var host = new VisualElement { pickingMode = PickingMode.Ignore };
+            host.AddToClassList("fill");
+            // Under the fade and the pause screen.
+            _root.Insert(_root.IndexOf(_fade), host);
+            return _creator = new CreatorPanel(host, _audio, options);
+        }
+
+        /// <summary>A name the player typed must never be read as rich text, so a tag is broken up unseen.</summary>
+        public static string Plain(string text) => text.Replace("<", "<\u200B");
 
         public void ShowPause(bool show, bool fromTitle = false)
         {
@@ -147,7 +161,7 @@ namespace MemoryWeaver.Game
 
         public void ShowPlayerPlate(string playerName)
         {
-            _playerName.text = playerName;
+            _playerName.text = Plain(playerName);
             Show(_playerPlate, true);
         }
 
@@ -222,7 +236,7 @@ namespace MemoryWeaver.Game
         public IEnumerator Say(string who, string text)
         {
             bool narration = string.IsNullOrEmpty(who);
-            _speaker.text = who;
+            _speaker.text = Plain(who ?? "");
             Show(_speaker, !narration);
             _line.EnableInClassList("narration", narration);
             Show(_dialogue, true);

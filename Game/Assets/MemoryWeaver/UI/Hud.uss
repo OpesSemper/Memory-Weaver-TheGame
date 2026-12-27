@@ -2,14 +2,16 @@
 .root { flex-grow: 1; -unity-text-generator: advanced; color: #EDE9E2; font-size: 28px; }
 .fill { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
 .hidden { display: none; }
+.warm-up { position: absolute; left: 0; top: 0; width: 100%; white-space: normal; color: rgba(0, 0, 0, 0); }
 
 .shade { background-color: rgba(20, 26, 46, 0.72); }
 .center { align-items: center; justify-content: center; }
 
 /* Title */
-.title-card { width: 640px; align-items: stretch; }
-.title-name { font-size: 84px; -unity-font-style: bold; -unity-text-align: middle-center; color: #EDE9E2; text-shadow: 0 3px 14px rgba(20, 26, 46, 0.9); }
-.title-sub { font-size: 30px; -unity-text-align: middle-center; color: #FFC46B; margin-bottom: 40px; text-shadow: 0 2px 8px rgba(20, 26, 46, 0.9); }
+.title { flex-direction: row; }
+.title-card { width: 760px; height: 100%; padding: 0 90px; justify-content: center; align-items: stretch; background-color: rgba(20, 26, 46, 0.62); border-width: 0 3px 0 0; border-color: #D1A34D; }
+.title-name { font-size: 68px; -unity-font-style: bold; color: #EDE9E2; white-space: nowrap; margin: 0; padding: 0; }
+.title-sub { font-size: 30px; color: #FFC46B; margin: 0 0 56px 0; padding: 0; }
 .field-label { font-size: 24px; color: #CCD4E6; margin-bottom: 6px; }
 .name-field { margin: 0 0 22px 0; }
 .name-field > .unity-base-text-field__input { background-color: rgba(38, 48, 79, 0.92); border-color: #D1A34D; border-width: 0 0 2px 0; border-radius: 4px; padding: 10px 16px; font-size: 32px; color: #EDE9E2; }
@@ -63,6 +65,28 @@
 .ring { width: 220px; height: 220px; border-width: 10px; border-color: #D1A34D; border-radius: 110px; align-items: center; justify-content: center; }
 .ring-moving { position: absolute; left: 50%; top: 50%; translate: -50% -50%; border-width: 5px; border-color: #F3F6FF; }
 .ring-text { font-size: 30px; -unity-font-style: bold; }
+
+/* Character creator */
+.creator { position: absolute; right: 70px; top: 70px; width: 560px; background-color: rgba(20, 26, 46, 0.90); border-width: 2px 0 0 0; border-color: #D1A34D; border-radius: 6px; padding: 30px 36px; }
+.creator-heading { font-size: 40px; -unity-font-style: bold; margin-bottom: 8px; }
+.creator-label { font-size: 25px; color: #FFC46B; margin: 14px 0 6px 0; }
+.creator-options { flex-direction: row; flex-wrap: wrap; }
+.creator-row { flex-direction: row; margin-top: 14px; }
+.creator-hint { font-size: 21px; color: #CCD4E6; margin-top: 8px; white-space: normal; }
+.creator-body { margin-bottom: 14px; }
+.chip { background-color: #26304F; color: #EDE9E2; font-size: 27px; border-width: 3px; border-color: #4A5C76; border-radius: 4px; padding: 10px 22px; margin: 5px 10px 5px 0; transition: border-color 0.12s, background-color 0.12s; }
+.chip:hover, .chip:focus { background-color: #4A5C76; }
+.swatch { width: 62px; height: 62px; border-radius: 31px; border-width: 4px; border-color: rgba(237, 233, 226, 0.25); margin: 5px 12px 5px 0; transition: border-color 0.12s, scale 0.12s; }
+.swatch:hover, .swatch:focus { scale: 1.08 1.08; border-color: #EDE9E2; }
+.swatch-trim { position: absolute; right: -4px; bottom: -4px; width: 26px; height: 26px; border-radius: 13px; border-width: 2px; border-color: #141A2E; }
+.picked { border-color: #FFC46B; }
+.creator-tool { flex-grow: 1; flex-basis: 0; background-color: #26304F; color: #EDE9E2; font-size: 25px; border-width: 0; border-radius: 4px; padding: 11px 10px; margin: 0 5px; transition: background-color 0.12s; }
+.creator-tool:hover, .creator-tool:focus { background-color: #4A5C76; }
+.creator-tool:disabled { opacity: 0.45; }
+.creator-next { flex-grow: 1.6; flex-basis: 0; background-color: #D1A34D; color: #1A1729; -unity-font-style: bold; font-size: 28px; border-width: 0; border-radius: 4px; padding: 11px 10px; margin: 0 5px; transition: background-color 0.12s; }
+.creator-next:hover, .creator-next:focus { background-color: #FFC46B; }
+.creator-skip { background-color: rgba(0, 0, 0, 0); color: #CCD4E6; font-size: 24px; border-width: 0; margin: 14px 0 0 0; padding: 8px; }
+.creator-skip:hover, .creator-skip:focus { color: #FFC46B; }
 
 /* Settings and end */
 .panel { width: 760px; background-color: rgba(20, 26, 46, 0.95); border-radius: 8px; border-width: 2px 0 0 0; border-color: #D1A34D; padding: 40px 52px; }

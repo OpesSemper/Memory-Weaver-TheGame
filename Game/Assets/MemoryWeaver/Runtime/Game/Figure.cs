@@ -82,9 +82,10 @@ namespace MemoryWeaver.Game
             {
                 _vanish = value;
                 _block ??= new MaterialPropertyBlock();
-                _block.SetFloat(VanishId, value);
                 foreach (var part in renderers)
                 {
+                    part.GetPropertyBlock(_block);
+                    _block.SetFloat(VanishId, value);
                     part.SetPropertyBlock(_block);
                     part.enabled = value < 0.99f;
                 }

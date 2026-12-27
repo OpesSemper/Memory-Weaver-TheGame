@@ -6,7 +6,6 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
-using UnityEngine.TextCore.Text;
 using UnityEngine.UIElements;
 using Stage = MemoryWeaver.Game.Stage;
 
@@ -61,7 +60,7 @@ namespace MemoryWeaver.EditorTools
                 var enemy = BuildEnemy();
                 var companion = BuildCompanion();
                 var villager = BuildVillager(out var tag);
-                var rig = BuildCamera();
+                var rig = BuildCamera(stage);
                 BuildPostProcessing();
 
                 var systems = new GameObject("Systems").transform;
@@ -70,7 +69,11 @@ namespace MemoryWeaver.EditorTools
                 var effects = Child<Effects>(systems, "Effects");
                 effects.Bind(Glow("GlowParticle", Color.white, 1, true), Glow("Dust", new Color(0.30f, 0.27f, 0.25f), 1, true));
                 var hud = BuildHud(systems);
-                Child<GameDirector>(systems, "Director").Bind(stage, player, enemy, companion, villager, encounter, rig, sound, effects, hud, tag);
+                var creation = Child<CharacterCreation>(systems, "Character Creation");
+                var threads = new List<LineRenderer>();
+                for (int i = 0; i < 6; i++) threads.Add(Line(creation.transform, "Outline Thread", Palette.Thread, 48, true, 0.035f));
+                creation.Bind(AssetDatabase.LoadAssetAtPath<TextAsset>(Root + "/Data/character_options.json"), player.GetComponent<PartnerLook>(), threads.ToArray());
+                Child<GameDirector>(systems, "Director").Bind(stage, player, enemy, companion, villager, encounter, rig, sound, effects, hud, tag, creation);
             }
 
             // -------------------------------------------------------- place
@@ -174,6 +177,9 @@ namespace MemoryWeaver.EditorTools
                     float angle = R(0, 360), distance = R(20.5f, 35);
                     var at = new Vector3(Mathf.Sin(angle * Mathf.Deg2Rad) * distance, -0.36f, 8 + Mathf.Cos(angle * Mathf.Deg2Rad) * distance);
                     if (Mathf.Abs(at.x) < 4 && at.z > 0) continue;
+                    // Room for the glade where the player's character takes shape, and for its camera.
+                    var glade = at - new Vector3(19.5f, 0, -7);
+                    if (new Vector2(glade.x, glade.z).magnitude < 5.5f) continue;
                     Pine(village, at, R(0.8f, 1.5f), pine);
                 }
                 foreach (float side in new[] { -1f, 1f })
@@ -185,6 +191,11 @@ namespace MemoryWeaver.EditorTools
                         _art.Part(PrimitiveType.Cube, village, at + new Vector3(0, 0.42f, 1), new Vector3(0.06f, 0.10f, 2), _wood);
                         _art.Part(PrimitiveType.Cube, village, at + new Vector3(0, 0.10f, 1), new Vector3(0.06f, 0.10f, 2), _wood);
                     }
+
+                // Red rocks behind the glade.
+                Material redRock = _art.Toon("RedRock", new Color(0.44f, 0.23f, 0.20f));
+                foreach (var (x, z, size) in new[] { (10.6f, -16.5f, 1.9f), (13.2f, -18.2f, 2.6f), (17.4f, -18.6f, 1.6f), (19.6f, -17.6f, 1.1f), (9.4f, -13.4f, 1.1f) })
+                    _art.Part(_art.Frustum("Rock", 0.9f, 0.5f, 1.2f, 7), village, new Vector3(x, -0.5f, z), new Vector3(size, size * R(0.8f, 1.2f), size * 0.9f), redRock, new Vector3(R(-7, 7), R(0, 360), R(-7, 7)));
 
                 // Invisible limits. The camera ignores this layer.
                 foreach (float side in new[] { -1f, 1f }) Limit(village, new Vector3(side * 8.4f, 2, 17), new Vector3(0.4f, 6, 18));
@@ -250,7 +261,7 @@ namespace MemoryWeaver.EditorTools
 
                 var evening = new Stage.Look
                 {
-                    sunAngles = new Vector3(17, 214, 0), sun = new Color(1.0f, 0.76f, 0.55f), sunIntensity = 1.5f,
+                    sunAngles = new Vector3(17, 214, 0), sun = new Color(1.0f, 0.78f, 0.58f), sunIntensity = 0.78f,
                     ambientSky = new Color(0.60f, 0.56f, 0.74f), ambientEquator = new Color(0.60f, 0.50f, 0.58f), ambientGround = new Color(0.34f, 0.32f, 0.42f),
                     fog = new Color(0.86f, 0.62f, 0.56f), fogDensity = 0.010f,
                     skyTop = new Color(0.20f, 0.27f, 0.48f), skyMiddle = new Color(0.72f, 0.52f, 0.60f), skyHorizon = new Color(1.0f, 0.72f, 0.46f),
@@ -292,6 +303,10 @@ namespace MemoryWeaver.EditorTools
                     return mark;
                 }
                 const float ground = -0.36f;
+                stage.titleCamera = Mark("Title Camera", 3.4f, 1.55f, 19.5f, 0);
+                stage.titleCamera.LookAt(new Vector3(1.6f, 1.75f, 10));
+                stage.creatorPlayer = Mark("Creator Player", 18, ground, -9, 35);
+                stage.creatorCompanion = Mark("Creator Companion", 19.3f, ground, -9.6f, 330);
                 stage.eveningPlayer = Mark("Evening Player", 0, ground, 22, 180);
                 stage.eveningCompanion = Mark("Evening Companion", 2.3f, ground, 15, 0);
                 stage.bench = Mark("Bench", -4, ground, 11.45f, 0);
@@ -318,7 +333,7 @@ namespace MemoryWeaver.EditorTools
                 var mover = _art.Character("Partner", new StandInArt.Look
                 {
                     Height = 1.70f, Skin = Palette.Skin, Hair = Palette.DarkHair, Coat = Palette.Slate, Trim = Palette.Brass,
-                    Legs = Palette.Indigo, Boots = Palette.Leather, HairStyle = 1, Sword = true,
+                    Legs = Palette.Indigo, Boots = Palette.Leather, Modular = true, Sword = true,
                 });
                 var player = mover.gameObject.AddComponent<PlayerController>();
                 var trail = new GameObject("Sword Trail", typeof(MeshFilter), typeof(MeshRenderer)).AddComponent<SwordTrail>();
@@ -368,6 +383,8 @@ namespace MemoryWeaver.EditorTools
                     material.SetFloat("_RimStrength", 1);
                     material.SetColor("_RimColor", new Color(0.95f, 1.0f, 1.25f));
                 }
+                // It leaves no shadow on the ground.
+                foreach (var renderer in mover.GetComponentsInChildren<Renderer>()) renderer.shadowCastingMode = ShadowCastingMode.Off;
                 var enemy = mover.gameObject.AddComponent<EnemyController>();
                 var line = Child<WeakLine>(mover.Figure.transform, "Weak Line");
                 line.Bind(Line(line.transform, "Slash", Palette.Thread, 14, false), Line(line.transform, "Halo", Palette.Thread * 0.35f, 14, false));
@@ -381,7 +398,7 @@ namespace MemoryWeaver.EditorTools
 
             // -------------------------------------------------------- camera and screen
 
-            CameraRig BuildCamera()
+            CameraRig BuildCamera(Stage stage)
             {
                 var root = Group("Camera Rig", null);
                 var main = Child<Camera>(root, "Main Camera");
@@ -436,6 +453,8 @@ namespace MemoryWeaver.EditorTools
 
                 var rig = root.gameObject.AddComponent<CameraRig>();
                 rig.Bind(pivot, play, talk, source);
+                // The first frame of the game is already the title shot.
+                rig.Shot(stage.titleCamera.position, stage.titleCamera.position + stage.titleCamera.forward);
                 return rig;
             }
 
@@ -479,26 +498,7 @@ namespace MemoryWeaver.EditorTools
                 var document = Child<UIDocument>(parent, "Hud");
                 document.panelSettings = settings;
                 var hud = document.gameObject.AddComponent<Hud>();
-                hud.Bind(SystemFont());
                 return hud;
-            }
-
-            /// <summary>
-            /// Points at a font that ships with Windows 10 and 11 and has Thai. The asset holds only its name;
-            /// no font data goes into the repository or the game.
-            /// </summary>
-            static FontAsset SystemFont()
-            {
-                const string path = Root + "/UI/HudFont.asset";
-                var font = AssetDatabase.LoadAssetAtPath<FontAsset>(path);
-                if (font) return font;
-                font = FontAsset.CreateFontAsset("Leelawadee UI", "Regular", 90);
-                AssetDatabase.CreateAsset(font, path);
-                font.atlasTexture.name = "Atlas";
-                font.material.name = "Material";
-                AssetDatabase.AddObjectToAsset(font.atlasTexture, font);
-                AssetDatabase.AddObjectToAsset(font.material, font);
-                return font;
             }
 
             // -------------------------------------------------------- helpers
@@ -538,13 +538,14 @@ namespace MemoryWeaver.EditorTools
                 box.size = size;
             }
 
-            LineRenderer Line(Transform parent, string name, Color color, int points, bool worldSpace)
+            LineRenderer Line(Transform parent, string name, Color color, int points, bool worldSpace, float width = 1)
             {
                 var line = Child<LineRenderer>(parent, name);
                 line.sharedMaterial = _glow;
                 line.useWorldSpace = worldSpace;
                 line.positionCount = points;
                 line.startColor = line.endColor = color;
+                line.widthMultiplier = width;
                 line.widthCurve = new AnimationCurve(new Keyframe(0, 0.15f), new Keyframe(0.5f, 1), new Keyframe(1, 0.15f));
                 line.shadowCastingMode = ShadowCastingMode.Off;
                 line.receiveShadows = false;

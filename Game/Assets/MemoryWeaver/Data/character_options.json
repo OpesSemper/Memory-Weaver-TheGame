@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "name": { "minCharacters": 1, "maxCharacters": 12, "default": "คู่หู" },
+  "options": {
+    "body": [
+      { "id": "body_a", "label": "โครงเพรียว", "mesh": "PC_Body_A" },
+      { "id": "body_b", "label": "โครงกว้าง", "mesh": "PC_Body_B" }
+    ],
+    "face": [
+      { "id": "face_01", "label": "คมนิ่ง", "mesh": "PC_Face_01" },
+      { "id": "face_02", "label": "อ่อนโยน", "mesh": "PC_Face_02" }
+    ],
+    "hair": [
+      { "id": "hair_01", "label": "สั้นยุ่ง", "mesh": "PC_Hair_01" },
+      { "id": "hair_02", "label": "บ็อบประบ่า", "mesh": "PC_Hair_02" },
+      { "id": "hair_03", "label": "ยาวรวบหลัง", "mesh": "PC_Hair_03" },
+      { "id": "hair_04", "label": "หยักศกสั้น", "mesh": "PC_Hair_04" }
+    ],
+    "skin": [
+      { "id": "skin_1", "color": "#FBE3D3" },
+      { "id": "skin_2", "color": "#F2CDB0" },
+      { "id": "skin_3", "color": "#DDAA82" },
+      { "id": "skin_4", "color": "#B97F57" },
+      { "id": "skin_5", "color": "#8A5638" },
+      { "id": "skin_6", "color": "#5A3626" }
+    ],
+    "eyes": [
+      { "id": "eyes_1", "label": "น้ำตาล", "color": "#7A4A2B" },
+      { "id": "eyes_2", "label": "อำพัน", "color": "#D9902F" },
+      { "id": "eyes_3", "label": "เขียว", "color": "#4E9A6B" },
+      { "id": "eyes_4", "label": "ฟ้า", "color": "#4C8FD0" },
+      { "id": "eyes_5", "label": "แดงเข้ม", "color": "#A33A45" },
+      { "id": "eyes_6", "label": "เทา", "color": "#7F8994" }
+    ],
+    "hair_color": [
+      { "id": "hairc_1", "label": "ดำ", "color": "#25222B" },
+      { "id": "hairc_2", "label": "น้ำตาลเข้ม", "color": "#553726" },
+      { "id": "hairc_3", "label": "น้ำตาลทอง", "color": "#B98247" },
+      { "id": "hairc_4", "label": "แดงอิฐ", "color": "#9C4234" },
+      { "id": "hairc_5", "label": "น้ำเงินหมึก", "color": "#2F4A73" },
+      { "id": "hairc_6", "label": "ขาวหม่น", "color": "#D8D4CC" }
+    ],
+    "outfit_color": [
+      { "id": "outfit_1", "label": "เขียวพราน", "main": "#48604A", "trim": "#C6A15B" },
+      { "id": "outfit_2", "label": "น้ำเงินเมฆ", "main": "#3D5678", "trim": "#D9DDE3" },
+      { "id": "outfit_3", "label": "แดงหินแนวป่า", "main": "#7C3A36", "trim": "#2E2A2C" }
+    ],
+    "voice": [
+      { "id": "voice_1", "label": "เสียงต่ำ" },
+      { "id": "voice_2", "label": "เสียงสูง" }
+    ]
+  }
+}

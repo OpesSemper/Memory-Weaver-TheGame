@@ -1,7 +1,7 @@
 {
   "name": "MemoryWeaver.Tests.EditMode",
   "rootNamespace": "MemoryWeaver.Tests",
-  "references": ["MemoryWeaver.Combat", "MemoryWeaver.Story", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+  "references": ["MemoryWeaver.Combat", "MemoryWeaver.Game", "MemoryWeaver.Story", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
   "includePlatforms": ["Editor"],
   "overrideReferences": true,
   "precompiledReferences": ["nunit.framework.dll"],

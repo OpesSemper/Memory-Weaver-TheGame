@@ -10,10 +10,24 @@ namespace MemoryWeaver.Tests
     /// </summary>
     public sealed class DemoPilot : MonoBehaviour
     {
+        /// <summary>In a build with the pilot: -pilot Story|NewCharacter|Fight, last choice, seconds per screen.</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void StartFromCommandLine()
+        {
+            string[] arguments = Environment.GetCommandLineArgs();
+            int at = Array.IndexOf(arguments, "-pilot");
+            if (at < 0) return;
+            var pilot = new GameObject("Pilot").AddComponent<DemoPilot>();
+            pilot.LastChoice = int.Parse(arguments[at + 2]);
+            pilot.Patience = float.Parse(arguments[at + 3], System.Globalization.CultureInfo.InvariantCulture);
+            pilot._startMode = Enum.Parse<StartMode>(arguments[at + 1]);
+        }
+
+        StartMode? _startMode;
         GameDirector _director;
         EnemyController _enemy;
         PlayerController _player;
-        float _nextAttack;
+        float _nextAttack, _nextRead;
 
         /// <summary>Which option to take at the last choice of the story.</summary>
         public int LastChoice { get; set; }
@@ -21,6 +35,8 @@ namespace MemoryWeaver.Tests
         public bool Fights { get; set; } = true;
         /// <summary>When false the pilot leaves dialogue and choices to someone else.</summary>
         public bool Reads { get; set; } = true;
+        /// <summary>Seconds each screen stays up before the pilot moves on, for taking pictures.</summary>
+        public float Patience { get; set; }
         public int Hits { get; private set; }
         public int LineHits { get; private set; }
         public int TimesHit { get; private set; }
@@ -38,13 +54,24 @@ namespace MemoryWeaver.Tests
                 if (onLine) LineHits++;
             };
             _director.Encounter.PlayerWasHit += _ => TimesHit++;
+            if (_startMode is { } mode) StartCoroutine(StartSoon(mode));
+        }
+
+        System.Collections.IEnumerator StartSoon(StartMode mode)
+        {
+            yield return new WaitForSeconds(2);
+            _director.Hud.RequestStart(mode);
         }
 
         void Update()
         {
             var input = _director.Input;
             input.ScriptedMove = input.ScriptedLook = Vector2.zero;
-            if (Reads) Read();
+            if (Reads && Time.time >= _nextRead)
+            {
+                _nextRead = Time.time + Patience;
+                Read();
+            }
             if (_director.WalkGoal is { } goal) Walk(goal);
             else if (_director.Encounter.IsFighting && Fights) Fight();
         }
@@ -52,11 +79,21 @@ namespace MemoryWeaver.Tests
         void Read()
         {
             _director.Hud.Continue();
+            if (_director.Creation.Panel.IsOpen) Create();
             var choices = _director.Hud.OpenChoices;
             if (choices.Count == 0 || _director.EndingShown != null) return;
             if (choices.Count == 1 && _director.Encounter.PlayerForgotten) TimesForgotten++;
             bool isLast = _director.Runner.Current.id == "fight3";
             ((Action)choices[Mathf.Min(isLast ? LastChoice : 0, choices.Count - 1)].userData)();
+        }
+
+        /// <summary>Takes the last option of every category on screen, then goes on.</summary>
+        void Create()
+        {
+            var panel = _director.Creation.Panel;
+            foreach (string category in panel.Open)
+                if (category != CharacterOptions.Name) panel.Pick(category, panel.Options[category][^1].id);
+            panel.Finish(CreatorStep.Next);
         }
 
         void Walk(Vector3 goal)

@@ -42,7 +42,7 @@ namespace MemoryWeaver.Tests
         public IEnumerator LosingIsBeingForgottenAndCanBeRetried()
         {
             _pilot.Fights = false;
-            _director.Hud.RequestStart(true);
+            _director.Hud.RequestStart(StartMode.Fight);
             Time.timeScale = Speed;
             yield return WaitUntil(() => _pilot.TimesForgotten > 0, 40);
             _pilot.Fights = true;
@@ -50,10 +50,43 @@ namespace MemoryWeaver.Tests
             Assert.That(_director.Encounter.PlayerForgotten, Is.False);
         }
 
+        [UnityTest, Timeout(60000)]
+        public IEnumerator PickedCharacterIsShownAndKept()
+        {
+            string saved = File.Exists(CharacterChoices.SavePath) ? File.ReadAllText(CharacterChoices.SavePath) : null;
+            try
+            {
+                _director.Hud.RequestStart(StartMode.NewCharacter);
+                Time.timeScale = Speed;
+                yield return WaitUntil(() => _director.Runner != null, 40);
+                var options = _director.Creation.Panel.Options;
+                var player = Object.FindAnyObjectByType<PlayerController>().transform;
+                foreach (string category in new[] { CharacterOptions.Body, CharacterOptions.Face, CharacterOptions.Hair })
+                    foreach (var option in options[category])
+                    {
+                        bool isPicked = option == options[category][^1];
+                        foreach (var part in player.GetComponentsInChildren<Renderer>(true))
+                            if (part.name.StartsWith(option.mesh)) Assert.That(part.gameObject.activeSelf, Is.EqualTo(isPicked), part.name);
+                    }
+                yield return SceneManager.LoadSceneAsync("Demo");
+                yield return null;
+                var kept = Object.FindAnyObjectByType<GameDirector>().Creation;
+                Assert.That(kept.HasSaved);
+                foreach (string category in CharacterOptions.Categories) Assert.That(kept.Choices[category], Is.EqualTo(options[category][^1].id));
+            }
+            finally
+            {
+                // The person testing keeps their own character.
+                if (saved != null) File.WriteAllText(CharacterChoices.SavePath, saved);
+                else File.Delete(CharacterChoices.SavePath);
+            }
+        }
+
         IEnumerator PlayTo(int choice, string ending)
         {
             _pilot.LastChoice = choice;
-            _director.Hud.RequestStart(choice != 0);     // one route starts from the very beginning
+            // One route starts from the very beginning.
+            _director.Hud.RequestStart(choice == 0 ? StartMode.Story : StartMode.Fight);
             Time.timeScale = Speed;
             yield return WaitUntil(() => _director.EndingShown != null, 80);
             Assert.That(_director.EndingShown, Is.EqualTo(ending));
