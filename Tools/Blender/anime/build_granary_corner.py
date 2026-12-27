@@ -1,4 +1,4 @@
-"""Look test: one corner of the granary in the anime style, with Eren standing in it.
+"""Look test: one corner of the granary with Eren standing in it. Scenery is stylised PBR, characters are cel shaded.
 
   blender -b -P build_granary_corner.py -- --tex <textures> --out <image.png> [--scale 0.5] [--blend <file>]
 """
@@ -16,68 +16,32 @@ import build_eren  # noqa: E402
 import mw_anime as mw  # noqa: E402
 import rig_eren  # noqa: E402
 
-LINE = (49, 32, 25)
 LANTERN = Vector((-.62, -.34, 1.80))
 rnd = random.Random(4)
 
 
-def painted(name, tex, mask=None, bands=5.0, amount=.35):
-    """Painted texture times real light, with the light partly posterised so it reads as brush steps."""
+def pbr(name, tex=None, color=(255, 255, 255), metallic=0.0, rough=0.5, bump=1.0):
+    """Plain lit surface, the same inputs as URP/Lit: base colour, normal and a mask map (G occlusion, A smoothness)."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
-    nt.nodes.clear()
     N, L = nt.nodes.new, nt.links.new
-
-    def math_(op, a, b):
-        n = N("ShaderNodeMath")
-        n.operation = op
-        for i, x in enumerate((a, b)):
-            if hasattr(x, "links"):
-                L(x, n.inputs[i])
-            else:
-                n.inputs[i].default_value = x
-        return n.outputs[0]
-    dif, s2r, sep = N("ShaderNodeBsdfDiffuse"), N("ShaderNodeShaderToRGB"), N("ShaderNodeSeparateColor")
-    dif.inputs[0].default_value = (1, 1, 1, 1)
-    sep.mode = "HSV"
-    L(dif.outputs[0], s2r.inputs[0])
-    L(s2r.outputs[0], sep.inputs[0])
-    root = math_("POWER", sep.outputs[2], .5)          # even steps to the eye, not in linear light
-    uv, mp, nz = N("ShaderNodeUVMap"), N("ShaderNodeMapping"), N("ShaderNodeTexNoise")
-    mp.inputs["Scale"].default_value = (26, 2.2, 1)    # step edges break up along the grain like dry brush
-    nz.inputs["Scale"].default_value = 1
-    L(uv.outputs[0], mp.inputs[0]); L(mp.outputs[0], nz.inputs["Vector"])
-    jit = math_("MULTIPLY", math_("SUBTRACT", nz.outputs[0], .5), 2.4 if not mask else .5)
-    step = math_("DIVIDE", math_("FLOOR", math_("ADD", math_("ADD", math_("MULTIPLY", root, bands), .5), jit), 0), bands)
-    v = math_("ADD", math_("MULTIPLY", step, amount), math_("MULTIPLY", root, 1 - amount))
-    com = N("ShaderNodeCombineColor")
-    com.mode = "HSV"
-    L(sep.outputs[0], com.inputs[0]); L(sep.outputs[1], com.inputs[1]); L(math_("MULTIPLY", v, v), com.inputs[2])
-    t = N("ShaderNodeTexImage")
-    t.image, t.extension = mw.image(tex), "MIRROR"      # textures do not tile, so runs longer than one mirror
-
-    def mul(a, b, f=1.0):
-        n = N("ShaderNodeMix")
-        n.data_type, n.blend_type = "RGBA", "MULTIPLY"
-        for s, x in ((n.inputs[0], f), (n.inputs[6], a), (n.inputs[7], b)):
-            if hasattr(x, "links"):
-                L(x, s)
-            else:
-                s.default_value = x
-        return n.outputs[2]
-    c = mul(t.outputs[0], com.outputs[0])
-    if mask:
-        k = N("ShaderNodeTexImage")
-        k.image = mw.image(mask, True)
-        ks = N("ShaderNodeSeparateColor")
-        L(k.outputs[0], ks.inputs[0])
-        c = mul(c, (.54, .42, .40, 1), math_("LESS_THAN", ks.outputs[0], .25))
-    ao = N("ShaderNodeAmbientOcclusion")
-    ao.inputs["Distance"].default_value = .22
-    c = mul(c, ao.outputs["Color"], .75)
-    em, out = N("ShaderNodeEmission"), N("ShaderNodeOutputMaterial")
-    L(c, em.inputs[0]); L(em.outputs[0], out.inputs[0])
+    bs = nt.nodes["Principled BSDF"]
+    bs.inputs["Base Color"].default_value = (*mw.srgb(color), 1)
+    bs.inputs["Metallic"].default_value, bs.inputs["Roughness"].default_value = metallic, rough
+    if tex:
+        d, n, k = (N("ShaderNodeTexImage") for _ in range(3))
+        d.image, n.image, k.image = mw.image(tex + "_D.png"), mw.image(tex + "_N.png", True), mw.image(tex + "_M.png", True)
+        k.image.alpha_mode = "CHANNEL_PACKED"
+        nm, sep, inv, ao = N("ShaderNodeNormalMap"), N("ShaderNodeSeparateColor"), N("ShaderNodeMath"), N("ShaderNodeMix")
+        nm.inputs["Strength"].default_value = bump
+        inv.operation = "SUBTRACT"
+        inv.inputs[0].default_value = 1
+        ao.data_type, ao.blend_type = "RGBA", "MULTIPLY"
+        ao.inputs[0].default_value = 1
+        L(n.outputs[0], nm.inputs["Color"]); L(nm.outputs[0], bs.inputs["Normal"])
+        L(k.outputs[0], sep.inputs[0]); L(k.outputs["Alpha"], inv.inputs[1]); L(inv.outputs[0], bs.inputs["Roughness"])
+        L(d.outputs[0], ao.inputs[6]); L(sep.outputs[1], ao.inputs[7]); L(ao.outputs[2], bs.inputs["Base Color"])
     return m
 
 
@@ -103,17 +67,40 @@ def emit(name, color, strength=1.0, tex=None):
     return m
 
 
-def sheet(name, origin, u, v, mat, metres=2.4, rot=False):
-    """Flat plank panel. Boards run along v, or along u when rot."""
-    p = mw.Part()
+def planks(name, origin, u, v, mat, metres=2.4, width=.30, joints=False):
+    """A panel of separate boards running along v, each a little out of line, facing u x v."""
     o, u, v = Vector(origin), Vector(u), Vector(v)
-    p.grid([[o, o + u], [o + v, o + u + v]], closed=False)
-    a, b = u.length / metres, v.length / metres
-    p.uv = [[(y * b, x * a) if rot else (x * a, y * b) for x, y in f] for f in p.uv]
-    return p.build(name, mat, outline=0)
+    eu, ev = u.normalized(), v.normalized()
+    n = eu.cross(ev)
+    count = max(1, round(u.length / width))
+    w = u.length / count
+    p = mw.Part()
+    last = -1
+    prof = [(0, -.030), (.004, -.006), (.014, 0), (.5, 0), (.986, 0), (.996, -.006), (1, -.030)]
+    for i in range(count):
+        cuts = [0, v.length]
+        if joints:
+            c = rnd.uniform(.25, .75) * v.length
+            cuts = [0, c, v.length]
+        for a, b in zip(cuts, cuts[1:]):
+            strip = rnd.choice([k for k in range(8) if k != last])
+            last, turned = strip, rnd.random() < .5
+            off, lift, tilt = rnd.random(), rnd.uniform(-.006, .006), rnd.uniform(-.004, .004)
+            rows, vs = [], []
+            for y, drop in ((a, -.02), (a + .006, 0), (b - .006, 0), (b, -.02)):
+                rows.append([o + eu * (w * (i + .012 + .976 * k)) + ev * y + n * (lift + tilt * (k - .5) + d + drop) for k, d in prof])
+                vs.append(off + y / metres)
+            q = len(p.f)
+            p.grid(rows, closed=False, vs=vs)
+            for f in range(q, len(p.f)):
+                ks = [prof[round(x * (len(prof) - 1))][0] for x, _ in p.uv[f]]
+                p.uv[f] = [((strip + .02 + .96 * (1 - k if turned else k)) / 8, y) for k, (_, y) in zip(ks, p.uv[f])]
+    ob = p.build(name, mat, outline=0)
+    ob.data.shade_smooth_by_angle(angle=math.radians(35)) if hasattr(ob.data, "shade_smooth_by_angle") else ob.data.shade_flat()
+    return ob
 
 
-def beam(name, a, b, w, h, mat, up=(0, 0, 1), wobble=.006, outline=.005):
+def beam(name, a, b, w, h, mat, up=(0, 0, 1), wobble=.006):
     """Hewn timber from a to b: chamfered section that wanders a little, so no edge is ruler straight."""
     a, b = Vector(a), Vector(b)
     d = (b - a).normalized()
@@ -129,16 +116,10 @@ def beam(name, a, b, w, h, mat, up=(0, 0, 1), wobble=.006, outline=.005):
         rows.append([a.lerp(b, j / n) + s * (x * k + rnd.uniform(-wobble, wobble)) + t * (y * k + rnd.uniform(-wobble, wobble)) for x, y in sec])
     p = mw.Part()
     off = rnd.random()
-    p.grid(rows, cap0=True, cap1=True, vs=[off + j / n * (b - a).length / 2.2 for j in range(n + 1)])
+    p.grid(rows, cap0=True, cap1=True, uv_fn=None, vs=[off + j / n * (b - a).length / 2.2 for j in range(n + 1)])
     ob = p.build(name, mat, outline=0)
     ob.data.shade_flat()
-    ob.data.update()
-    hull_from_smooth(ob, outline)
     return ob
-
-
-def hull_from_smooth(ob, w):
-    mw.hull(ob, w, LINE).data.shade_smooth()
 
 
 PROFILE = [(0, .02), (.02, .62), (.07, .90), (.18, 1.0), (.38, 1.04), (.56, .99), (.70, .84), (.79, .54), (.835, .27),
@@ -152,8 +133,8 @@ def sack(name, mat, loc, yaw=0, r=.27, h=.74, lying=False, seed=0, squash=.62):
     rows = []
     for v, k in PROFILE:
         ring = []
-        for i in range(40):
-            a = 2 * math.pi * i / 40
+        for i in range(64):
+            a = 2 * math.pi * i / 64
             c, s = math.cos(a), math.sin(a)
             q = (abs(c) ** 3 + abs(s) ** 3) ** (-1 / 3) if v < .72 else 1      # boxy belly, round neck
             q = 1 + (q - 1) * .55
@@ -173,7 +154,7 @@ def sack(name, mat, loc, yaw=0, r=.27, h=.74, lying=False, seed=0, squash=.62):
         rows.append(ring)
     p = mw.Part()
     p.grid(rows, cap0=True, vs=[x[0] for x in PROFILE], flip=lying)
-    ob = p.build(name, mat, outline=.0045, line=LINE)
+    ob = p.build(name, mat, outline=0)
     # the tie: two turns of cord around the neck
     tie = mw.Part()
     for dv in (-.012, .012):
@@ -187,7 +168,7 @@ def sack(name, mat, loc, yaw=0, r=.27, h=.74, lying=False, seed=0, squash=.62):
                 x += .05 * math.sin(ph[4]) * .75
             ring.append(M @ Vector((x, y, z)))
         mw.tube(tie, ring, [(.0085, .0085)] * 25, sides=6, front=(.01, .02, 1), cap=False)
-    tie.build(name + "_Tie", CORD, outline=.0022, line=LINE).parent = ob
+    tie.build(name + "_Tie", CORD, outline=0).parent = ob
     return ob
 
 
@@ -199,9 +180,9 @@ def lathe(prof, at, n=28):
 
 
 def lantern(at, iron, brass):
-    lathe([(.062, -.155), (.068, -.150), (.068, -.122), (.056, -.112), (.050, -.100), (.050, -.092)], at).build("SM_Lantern_Base", iron, outline=.0032, line=LINE)
-    lathe([(.030, -.094), (.034, -.090), (.034, -.078), (.016, -.070)], at).build("SM_Lantern_Burner", brass, outline=.002, line=LINE)
-    lathe([(.092, .066), (.090, .074), (.050, .100), (.036, .104), (.036, .122), (.026, .130), (.010, .134)], at).build("SM_Lantern_Hood", iron, outline=.0032, line=LINE)
+    lathe([(.062, -.155), (.068, -.150), (.068, -.122), (.056, -.112), (.050, -.100), (.050, -.092)], at).build("SM_Lantern_Base", iron, outline=0)
+    lathe([(.030, -.094), (.034, -.090), (.034, -.078), (.016, -.070)], at).build("SM_Lantern_Burner", brass, outline=0)
+    lathe([(.092, .066), (.090, .074), (.050, .100), (.036, .104), (.036, .122), (.026, .130), (.010, .134)], at).build("SM_Lantern_Hood", iron, outline=0)
     p = mw.Part()                                         # cage wires bulge round the glass
     for i in range(4):
         a = math.pi / 4 + i * math.pi / 2
@@ -210,13 +191,13 @@ def lantern(at, iron, brass):
     hook = at + Vector((0, 0, .235))
     pts = [at + Vector((.058 * math.cos(t), 0, .118 + .108 * math.sin(t))) for t in [math.pi * k / 12 for k in range(13)]]
     mw.tube(p, pts, [(.004, .004)] * 13, sides=6)
-    p.build("SM_Lantern_Wires", iron, outline=.0022, line=LINE)
+    p.build("SM_Lantern_Wires", iron, outline=0)
     q = mw.Part()                                         # wall bracket
     mw.tube(q, [hook + Vector((0, y, z)) for y, z in ((-.004, .022), (-.026, .010), (-.018, -.012), (.006, -.012), (.03, .012), (.12, .030), (.29, .030))],
             [(.009, .009)] * 7, sides=8, front=(1, .01, 0))
     mw.tube(q, [hook + Vector((0, .30, -.13)), hook + Vector((0, .12, .02))], [(.007, .007)] * 2, sides=8, front=(1, .01, 0))
-    q.build("SM_Lantern_Bracket", iron, outline=.003, line=LINE)
-    beam("SM_Lantern_Plate", hook + Vector((0, .315, -.17)), hook + Vector((0, .315, .09)), .085, .022, iron, up=(0, 1, 0), wobble=0, outline=.003)
+    q.build("SM_Lantern_Bracket", iron, outline=0)
+    beam("SM_Lantern_Plate", hook + Vector((0, .315, -.17)), hook + Vector((0, .315, .09)), .085, .022, iron, up=(0, 1, 0), wobble=0)
     lathe([(.030, -.088), (.052, -.055), (.057, -.02), (.046, .025), (.036, .066)], at).build("SM_Lantern_Glass", emit("M_LanternGlass", (255, 205, 118), 1.0), outline=0)
     return lathe([(.004, -.070), (.016, -.050), (.017, -.035), (.009, -.005), (.001, .022)], at - Vector((0, .06, 0))).build("SM_Lantern_Flame", emit("M_LanternFlame", (255, 250, 222), 1.3), outline=0)
 
@@ -256,22 +237,21 @@ mw.TEX = os.path.abspath(a.tex)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = mw.scene((int(2560 * a.scale), int(1440 * a.scale)), samples=48)
 sc.render.film_transparent = False
-sc.world.node_tree.nodes["Background"].inputs[0].default_value = (.070, .060, .082, 1)
+sc.world.node_tree.nodes["Background"].inputs[0].default_value = (.020, .026, .052, 1)
 
-WALL = painted("M_Granary_Wall", "T_Granary_Wall_D.png")
-FLOOR = painted("M_Granary_Floor", "T_Granary_Floor_D.png")
-BEAM = painted("M_Granary_Beam", "T_Granary_Beam_D.png", bands=4)
-SACK = painted("M_Granary_Sack", "T_Granary_Sack_D.png", "T_Granary_Sack_M.png", bands=4, amount=.8)
-warm = dict(ambient=(.42, .40, .52), light=(1.0, .80, .55))
-CORD = mw.toon("M_Granary_Cord", (150, 104, 62), (96, 64, 42), **warm)
-IRON = mw.toon("M_Lantern_Iron", (84, 70, 62), (50, 40, 38), threshold=.62, **warm)
-BRASS = mw.toon("M_Lantern_Brass", (190, 140, 74), (120, 82, 46))
+WALL, FLOOR = pbr("M_Granary_Wall", "T_Granary_Wall"), pbr("M_Granary_Floor", "T_Granary_Floor")
+BEAM, SACK = pbr("M_Granary_Beam", "T_Granary_Beam"), pbr("M_Granary_Sack", "T_Granary_Sack")
+CORD = pbr("M_Granary_Cord", color=(150, 104, 62), rough=.9)
+IRON = pbr("M_Lantern_Iron", color=(92, 84, 82), metallic=.9, rough=.42)
+BRASS = pbr("M_Lantern_Brass", color=(214, 160, 84), metallic=1.0, rough=.28)
 
 X0, X1, TOP = -2.5, 4.2, 3.0
-sheet("SM_Wall_Back", (X0, 0, 0), (X1 - X0, 0, 0), (0, 0, TOP), WALL)
-sheet("SM_Wall_Left", (X0, -6, 0), (0, 6, 0), (0, 0, TOP), WALL)
-sheet("SM_Floor", (X0, -6, 0), (X1 - X0, 0, 0), (0, 6, 0), FLOOR, 2.8)
-sheet("SM_Loft", (X0, 0, TOP), (X1 - X0, 0, 0), (0, -6, 0), WALL, 2.0)
+planks("SM_Wall_Back", (X0, 0, 0), (X1 - X0, 0, 0), (0, 0, TOP), WALL)
+planks("SM_Wall_Left", (X0, -6, 0), (0, 6, 0), (0, 0, TOP), WALL)
+planks("SM_Floor", (X0, -6, 0), (X1 - X0, 0, 0), (0, 6, 0), FLOOR, 2.8, .28, joints=True)
+GAP = (1.95, 2.75)                                   # opening in the loft that the moonlight falls through
+planks("SM_Loft_L", (X0, 0, TOP), (GAP[0] - X0, 0, 0), (0, -6, 0), WALL, 2.0)
+planks("SM_Loft_R", (GAP[1], 0, TOP), (X1 - GAP[1], 0, 0), (0, -6, 0), WALL, 2.0)
 for i, x in enumerate((X0 + .12, .62, 3.2)):
     beam(f"SM_Post_{i}", (x, -.12, 0), (x, -.12, TOP), .24, .22, BEAM, up=(0, 1, 0))
 beam("SM_Plate", (X0, -.13, 2.52), (X1, -.13, 2.52), .28, .30, BEAM)
@@ -299,22 +279,39 @@ rig_eren.pose(rig, [
     ("UpperArm_L", X, 7), ("Forearm_L", X, -17), ("Hand_L", Y, 4),
     ("Thigh_L", Y, -3), ("Thigh_L", X, -5), ("Shin_L", X, 6), ("Thigh_R", X, 2)])
 root.location, root.rotation_euler = (.40, -1.75, 0), (0, 0, math.radians(-16))
-mw.light_characters(light=(1.0, .88, .73), shade=(.58, .49, .54), key=(-.75, -.80, .62), rim=(.20, .28, .48), rim_dir=(.95, .35, .15))
+mw.light_characters(light=(1.0, .88, .73), shade=(.58, .49, .54), key=(-.75, -.80, .62), rim=(.20, .34, .72), rim_dir=(.95, .35, .15))
 
 cam = mw.camera((-.12, -5.45, 1.10), (.02, -1.2, .97), lens=36)
-IRON_KEY = Vector((-.5, -.8, -.25)).normalized()
-for m in (IRON, CORD):
-    for n in m.node_tree.nodes:
-        if n.label == "KeyDir":
-            for k in range(3):
-                n.inputs[k].default_value = IRON_KEY[k] if m is IRON else Vector((-.6, -.5, .7)).normalized()[k]
 lantern(LANTERN, IRON, BRASS)
 card("FX_Glow", LANTERN + Vector((0, -.12, -.02)), cam, .95, emit("M_Glow", (255, 160, 70), .42, "T_Glow.png"))
 card("FX_GlowCore", LANTERN + Vector((0, -.13, -.02)), cam, .20, emit("M_GlowCore", (255, 200, 120), .60, "T_Glow.png"))
 
-light("LanternLight", "POINT", LANTERN + Vector((0, -.16, .02)), 34, (1.0, .66, .32), .05)
-light("LanternOff", "AREA", (-2.1, -4.6, 2.3), 84, (1.0, .74, .46), .5, (.4, -1, .7))      # second lantern, out of frame
-light("Moon", "AREA", (4.0, -3.6, 2.7), 18, (.50, .52, 1.0), .5, (1.2, -.6, .5))
+light("LanternLight", "POINT", LANTERN + Vector((0, -.20, .02)), 46, (1.0, .56, .22), .06)
+light("LanternOff", "AREA", (-2.1, -4.6, 2.3), 46, (1.0, .66, .38), .6, (.4, -1, .7))      # second lantern, out of frame
+shaft = light("MoonShaft", "SPOT", (3.25, -2.3, 5.6), 3400, (.13, .34, 1.0), .04, (1.50, -1.15, .3))   # through the gap in the roof
+shaft.data.spot_size, shaft.data.spot_blend = math.radians(20), .2
+shaft.data.volume_factor = 14
+light("MoonFill", "AREA", (4.0, -3.6, 2.4), 46, (.20, .34, 1.0), .8, (1.2, -.6, .5))
+
+# haze that the lamp and the moonlight show up in: URP does this with fog cards or a volumetric pass
+bpy.ops.mesh.primitive_cube_add(size=1, location=((X0 + X1) / 2, -3, 1.5), scale=(X1 - X0, 6, 3))
+haze = bpy.context.object
+haze.name = "FX_HazeVolume"
+hm = bpy.data.materials.new("M_Haze")
+hm.use_nodes = True
+hm.node_tree.nodes.clear()
+hs, ho = hm.node_tree.nodes.new("ShaderNodeVolumeScatter"), hm.node_tree.nodes.new("ShaderNodeOutputMaterial")
+hs.inputs["Density"].default_value, hs.inputs["Anisotropy"].default_value = .022, .25
+hm.node_tree.links.new(hs.outputs[0], ho.inputs["Volume"])
+haze.data.materials.append(hm)
+sc.eevee.volumetric_tile_size, sc.eevee.volumetric_samples = "4", 96
+sc.eevee.use_volumetric_shadows = True
+dust = mw.Part()
+for _ in range(110):
+    c, s_ = Vector((rnd.uniform(-1.6, 2.6), rnd.uniform(-2.3, -.4), rnd.uniform(.3, 2.5))), rnd.uniform(.0010, .0026)
+    ax, az = cam.matrix_basis.to_3x3() @ Vector((s_, 0, 0)), cam.matrix_basis.to_3x3() @ Vector((0, s_, 0))
+    dust.grid([[c - ax, c - az], [c + az, c + ax]], closed=False)
+dust.build("FX_Dust", emit("M_Dust", (255, 214, 160), .9), outline=0).visible_shadow = False
 
 # a strand of light over the open palm
 bpy.context.view_layer.update()
@@ -336,6 +333,6 @@ mw.shoot(os.path.abspath(a.out))
 FX = [o for o in bpy.data.objects if o.name.startswith("FX_")]
 close = mw.camera((.78, -3.75, 1.30), (.05, -1.5, 1.24), lens=52)
 for o in FX:
-    if o.name != "FX_Thread":
+    if o.name not in ("FX_Thread", "FX_Dust", "FX_HazeVolume"):
         o.rotation_euler = close.rotation_euler
 mw.shoot(os.path.abspath(a.out).replace(".png", "_close.png"))
