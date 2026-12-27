@@ -1,0 +1,306 @@
+Shader "MemoryWeaver/Toon"
+{
+    // One toon family for the whole frame: banded light, tinted shadow, rim, inked outline.
+    Properties
+    {
+        [MainTexture] _BaseMap ("Base Map", 2D) = "white" {}
+        [MainColor] _BaseColor ("Base Color", Color) = (1, 1, 1, 1)
+        _ShadeColor ("Shadow Tint", Color) = (0.55, 0.56, 0.78, 1)
+        _DeepShadeColor ("Deep Shadow Tint", Color) = (0.36, 0.36, 0.58, 1)
+        _RampThreshold ("Light Edge", Range(0, 1)) = 0.5
+        _RampSoftness ("Light Edge Softness", Range(0.001, 0.3)) = 0.03
+        _RimColor ("Rim Color", Color) = (0.75, 0.80, 1, 1)
+        _RimStrength ("Rim Strength", Range(0, 1)) = 0.25
+        [HDR] _EmissionColor ("Emission", Color) = (0, 0, 0, 0)
+        _OutlineColor ("Outline Color", Color) = (0.10, 0.09, 0.16, 1)
+        _OutlineWidth ("Outline Width (pixels at 1080p)", Range(0, 6)) = 2
+        _Vanish ("Vanish", Range(0, 1)) = 0
+        [HDR] _VanishColor ("Vanish Edge", Color) = (2.2, 2.3, 2.6, 1)
+    }
+
+    HLSLINCLUDE
+    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+    TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
+
+    CBUFFER_START(UnityPerMaterial)
+        float4 _BaseMap_ST;
+        half4 _BaseColor, _ShadeColor, _DeepShadeColor, _RimColor, _EmissionColor, _OutlineColor, _VanishColor;
+        half _RampThreshold, _RampSoftness, _RimStrength, _OutlineWidth, _Vanish;
+    CBUFFER_END
+
+    float Hash(float3 p)
+    {
+        p = frac(p * 0.3183099 + 0.1);
+        p *= 17.0;
+        return frac(p.x * p.y * p.z * (p.x + p.y + p.z));
+    }
+
+    float Noise(float3 x)
+    {
+        float3 i = floor(x), f = frac(x);
+        f = f * f * (3.0 - 2.0 * f);
+        return lerp(lerp(lerp(Hash(i), Hash(i + float3(1, 0, 0)), f.x),
+                         lerp(Hash(i + float3(0, 1, 0)), Hash(i + float3(1, 1, 0)), f.x), f.y),
+                    lerp(lerp(Hash(i + float3(0, 0, 1)), Hash(i + float3(1, 0, 1)), f.x),
+                         lerp(Hash(i + float3(0, 1, 1)), Hash(i + float3(1, 1, 1)), f.x), f.y), f.z);
+    }
+
+    // Cuts the surface away as the object is forgotten. Returns the glowing edge amount.
+    half ClipVanish(float3 positionWS)
+    {
+        if (_Vanish <= 0.001) return 0;
+        half n = Noise(positionWS * 9.0) * 0.7 + Noise(positionWS * 31.0) * 0.3;
+        half left = n - _Vanish * 1.1 + 0.05;
+        clip(left);
+        return 1.0 - smoothstep(0.0, 0.07, left);
+    }
+    ENDHLSL
+
+    SubShader
+    {
+        Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
+
+        Pass
+        {
+            Name "Forward"
+            Tags { "LightMode" = "UniversalForward" }
+
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_fog
+            #pragma multi_compile_instancing
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                float2 uv : TEXCOORD0;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float2 uv : TEXCOORD0;
+                float3 positionWS : TEXCOORD1;
+                float3 normalWS : TEXCOORD2;
+                half fog : TEXCOORD3;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+                UNITY_VERTEX_OUTPUT_STEREO
+            };
+
+            Varyings Vert(Attributes v)
+            {
+                Varyings o = (Varyings)0;
+                UNITY_SETUP_INSTANCE_ID(v);
+                UNITY_TRANSFER_INSTANCE_ID(v, o);
+                UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+                o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                o.positionCS = TransformWorldToHClip(o.positionWS);
+                o.normalWS = TransformObjectToWorldNormal(v.normalOS);
+                o.uv = TRANSFORM_TEX(v.uv, _BaseMap);
+                o.fog = ComputeFogFactor(o.positionCS.z);
+                return o;
+            }
+
+            half Band(half value)
+            {
+                return smoothstep(_RampThreshold - _RampSoftness, _RampThreshold + _RampSoftness, value);
+            }
+
+            half4 Frag(Varyings i, bool isFront : SV_IsFrontFace) : SV_Target
+            {
+                UNITY_SETUP_INSTANCE_ID(i);
+                half vanishEdge = ClipVanish(i.positionWS);
+                half3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb * _BaseColor.rgb;
+                float3 n = normalize(i.normalWS) * (isFront ? 1 : -1);
+                float3 v = GetWorldSpaceNormalizeViewDir(i.positionWS);
+
+                Light main = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
+                half wrapped = dot(n, main.direction) * 0.5 + 0.5;
+                half lit = Band(wrapped) * smoothstep(0.35, 0.65, main.shadowAttenuation);
+                half deep = 1.0 - Band(wrapped + 0.28);
+                half3 shade = lerp(_ShadeColor.rgb, _DeepShadeColor.rgb, deep);
+
+                half3 ambient = SampleSH(n);
+                half3 color = albedo * (ambient * lerp(shade, 1.0, lit) + main.color * lit);
+
+                #if defined(_ADDITIONAL_LIGHTS)
+                InputData inputData = (InputData)0;
+                inputData.positionWS = i.positionWS;
+                inputData.normalWS = n;
+                inputData.viewDirectionWS = v;
+                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
+                uint pixelLightCount = GetAdditionalLightsCount();
+                LIGHT_LOOP_BEGIN(pixelLightCount)
+                    Light light = GetAdditionalLight(lightIndex, i.positionWS, half4(1, 1, 1, 1));
+                    half reach = light.distanceAttenuation * light.shadowAttenuation;
+                    half facing = smoothstep(0.42 - 0.05, 0.42 + 0.05, dot(n, light.direction) * 0.5 + 0.5);
+                    // Two soft steps keep lantern pools readable as drawn light.
+                    half pool = smoothstep(0.03, 0.06, reach) * 0.35 + smoothstep(0.16, 0.24, reach) * 0.65;
+                    color += albedo * light.color * facing * pool * min(reach * 1.6 + 0.10, 1.2);
+                LIGHT_LOOP_END
+                #endif
+
+                half rim = smoothstep(0.62, 0.70, 1.0 - saturate(dot(n, v))) * saturate(wrapped + 0.15);
+                color += rim * _RimStrength * _RimColor.rgb * (ambient + main.color * 0.5);
+                color += _EmissionColor.rgb;
+                color = lerp(color, _VanishColor.rgb, vanishEdge);
+                return half4(MixFog(color, i.fog), 1);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "Outline"
+            Tags { "LightMode" = "SRPDefaultUnlit" }
+            Cull Front
+
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma multi_compile_fog
+            #pragma multi_compile_instancing
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+                half fog : TEXCOORD1;
+            };
+
+            Varyings Vert(Attributes v)
+            {
+                Varyings o;
+                UNITY_SETUP_INSTANCE_ID(v);
+                o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                float4 clip = TransformWorldToHClip(o.positionWS);
+                float3 normalCS = mul((float3x3)UNITY_MATRIX_VP, TransformObjectToWorldNormal(v.normalOS));
+                float2 dir = normalCS.xy / max(length(normalCS.xy), 1e-4);
+                // Constant on screen up close, thinner far away so distant shapes stay clean.
+                float pixels = _OutlineWidth * lerp(1.0, 0.35, saturate((clip.w - 6.0) / 30.0));
+                clip.xy += dir * pixels * (2.0 / 1080.0) * clip.w * float2(_ScreenParams.y / _ScreenParams.x, 1);
+                o.positionCS = clip;
+                o.fog = ComputeFogFactor(clip.z);
+                return o;
+            }
+
+            half4 Frag(Varyings i) : SV_Target
+            {
+                clip(_OutlineWidth - 0.01);
+                ClipVanish(i.positionWS);
+                return half4(MixFog(_OutlineColor.rgb, i.fog), 1);
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+            ColorMask 0
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
+            #pragma multi_compile_instancing
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+
+            float3 _LightDirection;
+            float3 _LightPosition;
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+            };
+
+            Varyings Vert(Attributes v)
+            {
+                Varyings o;
+                UNITY_SETUP_INSTANCE_ID(v);
+                o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                float3 normalWS = TransformObjectToWorldNormal(v.normalOS);
+                #if _CASTING_PUNCTUAL_LIGHT_SHADOW
+                float3 lightDirection = normalize(_LightPosition - o.positionWS);
+                #else
+                float3 lightDirection = _LightDirection;
+                #endif
+                o.positionCS = ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(o.positionWS, normalWS, lightDirection)));
+                return o;
+            }
+
+            half4 Frag(Varyings i) : SV_Target
+            {
+                ClipVanish(i.positionWS);
+                return 0;
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode" = "DepthOnly" }
+            ColorMask R
+
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma multi_compile_instancing
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+            };
+
+            Varyings Vert(Attributes v)
+            {
+                Varyings o;
+                UNITY_SETUP_INSTANCE_ID(v);
+                o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                o.positionCS = TransformWorldToHClip(o.positionWS);
+                return o;
+            }
+
+            half Frag(Varyings i) : SV_Target
+            {
+                ClipVanish(i.positionWS);
+                return i.positionCS.z;
+            }
+            ENDHLSL
+        }
+    }
+}
