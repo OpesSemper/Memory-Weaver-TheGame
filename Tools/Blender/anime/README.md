@@ -12,6 +12,7 @@ blender -b --factory-startup -P build_granary.py   -- --tex <tex> --fbx <out>
 
 ## Rules for a new model
 
+- Bodies and poses follow [ANATOMY.md](ANATOMY.md). Run `check_anatomy.py` after changing a skeleton or a clip.
 - 1 unit is 1 m, origin on the floor, front toward -Y. Scenery is exported with its axes baked, so it has no root rotation in Unity.
 - Blender (x, y, z) is Unity (-x, z, -y).
 - Unity draws one side of a face and Blender both. Check a new model with back faces coloured before calling it done.
@@ -19,17 +20,17 @@ blender -b --factory-startup -P build_granary.py   -- --tex <tex> --fbx <out>
 
 ## Using the files in Unity
 
-Checked in Unity 6000.7.1f1 with URP: scale 1, no root rotation, clips and lengths as listed.
+Checked in Unity 6000.7.1f1 with URP: scale 1, no root rotation, clips and lengths as listed. The shoulder bones of the partner and the villager came later and have only been checked by importing the FBX into Blender again.
 
 **Import.** Characters (`PC_*`, `CH_*`): Generic rig, animation on, normals imported, 4 bones per vertex. A clip is named `RIG_X|RIG_X|Clip`: keep the part after the last `|`. Loop Idle, Guard, Walk, Run, Worried, SitTie. Scenery (`SM_*`): no rig, no animation. `*_N.png` is a normal map, `*_M.png` is not sRGB, `T_PC_Fixed` and `T_PC_Skin` are swatches (point filter, no mips, no compression).
 
 | File | Height | Triangles | Clips (60 fps, frames) |
 |---|---|---|---|
-| PC_Partner | 1.72 m | about 50k for one look, 128k in the file | Idle 180, Walk 64, Run 40, Guard 120, Attack1 30, Attack2 32, Attack3 48, Dodge 26, Hurt 25, Reach 21, Kneel 30 |
+| PC_Partner | 1.72 m | about 57k for one look, 135k in the file | Idle 180, Walk 64, Run 40, Guard 120, Attack1 30, Attack2 32, Attack3 48, Dodge 26, Hurt 25, Reach 21, Kneel 30 |
 | CH_Eren | 1.53 m | 48k | Idle 180, Walk 58, Run 36, Cast 84, Worried 150, GiveHand 102 |
-| CH_Villager | 1.76 m | 55k | Idle 200, Walk 66, SitTie 120, Shout 120 |
+| CH_Villager | 1.76 m | 60k | Idle 200, Walk 66, SitTie 120, Shout 120 |
 
-Clips play in place. All characters share the same 17 bone names (`Hips`, `Spine`, `Chest`, `Neck`, `Head`, and `UpperArm`, `Forearm`, `Hand`, `Thigh`, `Shin`, `Foot` with `_L` or `_R`). Unity's prefab pose is the first clip, not the bind pose.
+Clips play in place. All characters share the same 17 bone names (`Hips`, `Spine`, `Chest`, `Neck`, `Head`, and `UpperArm`, `Forearm`, `Hand`, `Thigh`, `Shin`, `Foot` with `_L` or `_R`). The partner and the villager have eight more: `Clavicle`, `Scapula`, `Deltoid` and `UpperArmRoll` on each side. Clips move them. Code that poses the bones itself has to turn them too, as `Mover.shoulder` in `motion.py` does, or the shoulders stay down. Unity's prefab pose is the first clip, not the bind pose.
 
 **Partner's parts.** One renderer per part and colour slot: `PC_Body_A`, `PC_Face_01`, `PC_Hair_03`, `PC_Outfit_01_A`, then `_Skin`, `_Hair`, `_Eye`, `_ClothMain`, `_ClothTrim` or `_Fixed`. The outfit's letter follows the body. Set the picked colour as the material's base colour over `T_PC_Skin`, `T_PC_Hair`, `T_PC_Iris` or `T_PC_Cloth`; `_Fixed` stays white over `T_PC_Fixed`.
 

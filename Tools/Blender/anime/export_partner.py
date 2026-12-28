@@ -10,30 +10,26 @@ import bpy
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import anatomy  # noqa: E402
 import build_partner as bp  # noqa: E402
 import clips  # noqa: E402
 import motion  # noqa: E402
 import mw_anime as mw  # noqa: E402
 from motion import ramp  # noqa: E402
 
-BASE = 1.717                                # height of the model as built, hair included
+BASE = bp.HEIGHT                            # height of the model as built, hair included
 TALL = 1.72 / BASE
-S, E, W = (bp.SHOULDER["A"].lerp(bp.SHOULDER["B"], .5), bp.ELBOW["A"].lerp(bp.ELBOW["B"], .5), bp.WRIST["A"].lerp(bp.WRIST["B"], .5))
+S, E, W = bp.joints("A")
 SPINE = [("Hips", None, (0, .012, .930), (0, .012, 1.030)), ("Spine", "Hips", (0, .012, 1.030), (0, .010, 1.180)), ("Chest", "Spine", (0, .010, 1.180), (0, .022, 1.430)),
          ("Neck", "Chest", (0, .022, 1.430), (0, .020, 1.500)), ("Head", "Neck", (0, .020, 1.500), (0, .012, 1.700))]
 HIP, KNEE, ANKLE = Vector((.076, .012, .900)), Vector((.093, .006, .500)), Vector((.104, .014, .100))
-LIMBS = [("UpperArm", "Chest", S, E), ("Forearm", "UpperArm", E, W), ("Hand", "Forearm", W, W + (W - E).normalized() * .09),
-         ("Thigh", "Hips", HIP, KNEE), ("Shin", "Thigh", KNEE, ANKLE), ("Foot", "Shin", ANKLE, Vector((.128, -.100, .020)))]
-
-
-def along(p, a, b):
-    return (p - a).dot(b - a) / (b - a).length_squared
+LIMBS = [*anatomy.Shoulder(S, E, W, BASE).bones(), ("Thigh", "Hips", HIP, KNEE), ("Shin", "Thigh", KNEE, ANKLE), ("Foot", "Shin", ANKLE, Vector((.128, -.100, .020)))]
 
 
 def weights(o, co, zone):
     name = o.name
     s = "_L" if co.x > 0 else "_R"
-    p, z = Vector((abs(co.x), co.y, co.z)), co.z
+    z = co.z
     if "Face" in name or "Hair" in name:
         return {"Head": 1}
     if zone == bp.HAND:
@@ -41,9 +37,10 @@ def weights(o, co, zone):
     if "Body" in name:
         a, b = ramp(z, 1.40, 1.45), ramp(z, 1.47, 1.53)
         return {"Chest": 1 - a, "Neck": a * (1 - b), "Head": a * b}
+    if zone in (bp.CLOTH, bp.LAID):
+        return bp.upper(name.split("_")[3][0]).near(co, "cloth" if zone == bp.CLOTH else "laid")[2]
     if zone == bp.SLEEVE:
-        a, b = ramp(along(p, S, E), -.22, .24), ramp(along(p, E, W), -.22, .22)
-        return {"Chest": 1 - a, "UpperArm" + s: a * (1 - b), "Forearm" + s: a * b}
+        return {"Forearm" + s: 1}
     if zone == bp.FOOT:
         a = ramp(-z, -.175, -.115)
         return {"Shin" + s: 1 - a, "Foot" + s: a}
@@ -57,8 +54,7 @@ def weights(o, co, zone):
     if z < 1.0:                     # the skirt follows the legs, more so toward the hem
         k, left = ramp(-z, -.99, -.76), ramp(co.x, -.09, .09)
         w = {"Hips": 1 - k, "Thigh_L": k * left, "Thigh_R": k * (1 - left)}
-    k = .45 * ramp(p.x, .085, .150) * ramp(z, 1.25, 1.36)
-    return {**{n: x * (1 - k) for n, x in w.items()}, "UpperArm" + s: k}
+    return w
 
 
 def make(**kw):
@@ -130,4 +126,5 @@ if __name__ == "__main__":
         rig.animation_data.action = None
         for pb in rig.pose.bones:
             pb.matrix_basis = Matrix.Identity(4)
+        bp.shade_for_game(obs)
         motion.export(os.path.join(a.fbx, "PC_Partner.fbx"), rig, obs)

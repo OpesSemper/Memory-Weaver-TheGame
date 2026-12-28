@@ -2,13 +2,16 @@
 
 Poses use the game's own convention (Game/Assets/MemoryWeaver/Runtime/Game/Poses.cs): thirteen joints, Unity Euler
 angles, limbs that hang straight down at zero. That way a pose tuned in the game can be pasted here and the other way
-round. This module adds what the coded poses leave out: feet that stay flat and on the floor, a bending spine and neck.
+round. This module adds what the coded poses leave out: feet that stay flat and on the floor, a bending spine and neck,
+collar bones and shoulder blades that rise with the arms, and a pelvis that tips when a leg goes further back than a hip can.
 """
 import math
 import os
 
 import bpy
 from mathutils import Matrix, Quaternion, Vector
+
+import anatomy
 
 FPS = 60
 P = Matrix(((-1, 0, 0), (0, 0, -1), (0, 1, 0)))      # Unity axes (x right, y up, z forward) to Blender's, facing -Y
@@ -114,8 +117,8 @@ def keyed(base, *keys):
 class Mover:
     """Turns poses into bone keys on one skeleton."""
 
-    def __init__(self, rig, arms_down=.75, foot=.10, knee=.065):
-        self.rig, self.foot, self.knee = rig, foot, knee
+    def __init__(self, rig, arms_down=.75, foot=.10, knee=.065, reach=1.0):
+        self.rig, self.foot, self.knee, self.reach = rig, foot, knee, reach
         self.bones = rig.data.bones
         self.rest = {b.name: b.matrix_local.to_3x3() for b in self.bones}
         self.head = {b.name: b.head_local.copy() for b in self.bones}
@@ -138,6 +141,10 @@ class Mover:
         half = lambda j: (P @ Quaternion().slerp(q.get(j, Quaternion()), .5).to_matrix() @ P.transposed())      # noqa: E731
         turned = {BONE[j]: m @ self.align.get(BONE[j], Matrix.Identity(3)) for j, m in F.items()}
         turned["Spine"], turned["Neck"] = F["Hips"] @ half("Chest"), F["Chest"] @ half("Head")
+        if "Scapula_L" in self.bones:
+            for s in "LR":
+                self.shoulder(turned, s)
+            self.pelvis(turned)
         G = {n: m @ self.rest[n] for n, m in turned.items()}
         offset = Vector((-hip.x, -hip.z, hip.y)) * self.leg
         place = self.positions(G, offset)
@@ -155,6 +162,30 @@ class Mover:
             down = math.radians(62) * smooth(lift / .40)      # toes trail when the foot is off the floor
             G["Foot_" + s] = Matrix.Rotation(yaw, 3, "Z") @ Matrix.Rotation(down, 3, "X") @ self.rest["Foot_" + s]
         return G, offset
+
+    def pelvis(self, turned):
+        """Tips the pelvis forward when a thigh is further back than a hip goes. Legs and chest stay where the pose put them."""
+        back = 0
+        for s in "LR":
+            d = turned["Hips"].transposed() @ turned["Thigh_" + s] @ (self.bones["Thigh_" + s].tail_local - self.bones["Thigh_" + s].head_local)
+            back = max(back, math.degrees(math.atan2(d.y, -d.z)))
+        tip = min(max(back - anatomy.LIMITS["hip_extend"], 0), anatomy.PELVIS)
+        turned["Hips"] = turned["Hips"] @ Matrix.Rotation(math.radians(tip), 3, "X")
+        turned["Spine"] = anatomy.halfway(turned["Hips"], turned["Chest"])
+
+    def shoulder(self, turned, s):
+        """The girdle follows from where the arm points, so no pose can raise an arm out of a shoulder that stays down."""
+        chest, arm = turned["Chest"], turned["UpperArm_" + s]
+        b = self.bones["UpperArm_" + s]
+        rest, local = b.tail_local - b.head_local, chest.transposed() @ arm
+        side = anatomy.mirrored if s == "R" else (lambda m: m)          # everything below is worked out for a left arm
+        if s == "R":
+            rest.x = -rest.x
+        local = side(local)
+        collar, blade = anatomy.girdle(local @ rest, self.reach)
+        over, roll = anatomy.carry(rest, blade, local)
+        for bone, m in (("Clavicle_", collar), ("Scapula_", blade), ("Deltoid_", over), ("UpperArmRoll_", roll)):
+            turned[bone + s] = chest @ side(m)
 
     def positions(self, G, offset):
         out = {}

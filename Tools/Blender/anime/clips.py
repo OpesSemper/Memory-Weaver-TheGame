@@ -1,4 +1,4 @@
-"""Pose tables and clip lists for people. Angles follow motion.py; the fight timings follow the combat rules in Rust."""
+"""Pose tables and clip lists for people. Angles follow motion.py and stay within check_anatomy.py; the fight timings follow the combat rules in Rust."""
 from motion import breathing, gait, keyed, over, pose
 
 CALM = pose(ArmR=(4, 0, 7), ArmL=(4, 0, -7), ForeR=(-12, 0, 0), ForeL=(-12, 0, 0), LegR=(2, 8, 3), LegL=(-2, -8, -3), ShinR=(3, 0, 0), ShinL=(5, 0, 0))
@@ -13,12 +13,12 @@ BACK_LEFT = pose((.05, -.18, .06), Hips=(0, -44, 0), Chest=(14, -44, 0), Head=(0
                  ArmL=(20, 0, -36), ForeL=(-46, 0, 0), LegR=(26, 0, 8), ShinR=(24, 0, 0), LegL=(-46, 0, -6), ShinL=(50, 0, 0))
 RISE = pose((-.03, -.10, .20), Hips=(0, 34, 0), Chest=(-6, 40, 0), Head=(0, -46, 0), ArmR=(-112, 66, 0), ForeR=(-8, 0, 0), HandR=(64, 12, 0),
             ArmL=(-30, -40, -20), ForeL=(-36, 0, 0), LegR=(-44, 0, 8), ShinR=(42, 0, 0), LegL=(30, 0, -8), ShinL=(22, 0, 0))
-OVERHEAD = pose((0, .02, -.05), Hips=(0, 16, 0), Chest=(-20, 10, 0), Head=(14, -20, 0), ArmR=(-186, 10, 0), ForeR=(-46, 0, 0), HandR=(10, 0, 0),
-                ArmL=(-176, -14, 0), ForeL=(-52, 0, 0), LegR=(20, 0, 8), ShinR=(22, 0, 0), LegL=(-36, 0, -6), ShinL=(60, 0, 0))
+OVERHEAD = pose((0, .02, -.05), Hips=(0, 16, 0), Chest=(-20, 10, 0), Head=(14, -20, 0), ArmR=(-156, 10, 0), ForeR=(-76, 0, 0), HandR=(10, 0, 0),
+                ArmL=(-150, -14, 0), ForeL=(-78, 0, 0), LegR=(20, 0, 8), ShinR=(22, 0, 0), LegL=(-36, 0, -6), ShinL=(60, 0, 0))
 CLEAVE = pose((0, -.30, .24), Hips=(10, -6, 0), Chest=(40, -4, 0), Head=(-34, 6, 0), ArmR=(-46, -8, 0), ForeR=(-8, 0, 0), HandR=(58, 0, 0),
-              ArmL=(-44, 16, 0), ForeL=(-18, 0, 0), LegR=(40, 0, 10), ShinR=(34, 0, 0), LegL=(-76, 0, -6), ShinL=(74, 0, 0))
+              ArmL=(-44, 16, 0), ForeL=(-18, 0, 0), LegR=(36, 0, 10), ShinR=(38, 0, 0), LegL=(-76, 0, -6), ShinL=(74, 0, 0))
 SLIP = pose((0, -.36, .10), Chest=(44, 0, -10), Head=(-34, 0, 8), ArmR=(34, 0, 26), ForeR=(-24, 0, 0), HandR=(40, 0, 0), ArmL=(-40, 0, -20), ForeL=(-70, 0, 0),
-            LegR=(44, 0, 8), ShinR=(46, 0, 0), LegL=(-72, 0, -6), ShinL=(84, 0, 0))
+            LegR=(36, 0, 8), ShinR=(54, 0, 0), LegL=(-72, 0, -6), ShinL=(84, 0, 0))
 FLINCH = pose((0, -.12, -.12), Chest=(-18, 18, 8), Head=(-16, -10, -8), ArmR=(-20, 30, 36), ForeR=(-40, 0, 0), ArmL=(-40, 0, -46), ForeL=(-56, 0, 0),
               LegR=(28, 0, 10), ShinR=(30, 0, 0), LegL=(-16, 0, -10), ShinL=(26, 0, 0))
 KNEEL = pose((0, -.50, 0), Chest=(26, 0, 0), Head=(18, 0, 0), ArmR=(-30, -10, 6), ForeR=(-50, 0, 0), ArmL=(-52, 24, 0), ForeL=(-96, 0, 0),

@@ -10,6 +10,7 @@ import bpy
 from mathutils import Matrix
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import anatomy  # noqa: E402
 import build_partner as bp  # noqa: E402
 import clips  # noqa: E402
 import export_partner as ep  # noqa: E402
@@ -28,8 +29,10 @@ if __name__ == "__main__":
     mw.TEX = os.path.abspath(a.tex)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.render.fps = motion.FPS
-    ep.S, ep.E, ep.W, ep.TALL = bp.SHOULDER["V"], bp.ELBOW["V"], bp.WRIST["V"], HEIGHT / ep.BASE
-    ep.LIMBS[:3] = [("UpperArm", "Chest", ep.S, ep.E), ("Forearm", "UpperArm", ep.E, ep.W), ("Hand", "Forearm", ep.W, ep.W + (ep.W - ep.E).normalized() * .09)]
+    ep.S, ep.E, ep.W = bp.joints("V")
+    ep.TALL = HEIGHT / ep.BASE
+    arm = anatomy.Shoulder(ep.S, ep.E, ep.W, ep.BASE).bones()
+    ep.LIMBS[:len(arm)] = arm
     root, obs, rig = ep.make(bodies="V", faces=("V",), hairs=("04",), colors=COLORS)
     rig.name = rig.data.name = "RIG_Villager"
     for o in obs:
@@ -53,4 +56,5 @@ if __name__ == "__main__":
         rig.animation_data.action = None
         for pb in rig.pose.bones:
             pb.matrix_basis = Matrix.Identity(4)
+        bp.shade_for_game(obs)
         motion.export(os.path.join(a.fbx, "CH_Villager.fbx"), rig, obs)

@@ -15,19 +15,22 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import anatomy  # noqa: E402
 import build_eren as be  # noqa: E402
 import mw_anime as mw  # noqa: E402
 from paint_partner import FIXED, SKIN  # noqa: E402
+from upper_body import UpperBody  # noqa: E402
 
 UP = 0.215              # from Eren's head height to the partner's
 NOSE_Z, LONG = 1.309, 1.13   # an adult's lower face is longer, so everything below the nose is stretched
 
 # bodies A and B belong to the player's character, V is the heavier villager
 GIRTH = {"A": 1.0, "B": 1.13, "V": 1.24}
-SHOULDER = {"A": Vector((.146, .016, 1.375)), "B": Vector((.160, .016, 1.375)), "V": Vector((.174, .016, 1.375))}
-ELBOW = {"A": Vector((.204, .022, 1.110)), "B": Vector((.218, .022, 1.110)), "V": Vector((.238, .022, 1.110))}
-WRIST = {"A": Vector((.248, -.004, .866)), "B": Vector((.262, -.004, .866)), "V": Vector((.282, -.004, .866))}
-SLEEVE, LEG, RIGID, FOOT, HAND = 1, 2, 3, 4, 5      # zones for the rig
+SHOULDER = {"A": Vector((.146, .016, 1.366)), "B": Vector((.160, .016, 1.366)), "V": Vector((.174, .016, 1.366))}
+HEIGHT = 1.717                                      # as built, hair included
+ELBOW = {k: s + Vector((.058, .006, -.265)).normalized() * anatomy.UPPER_ARM * HEIGHT for k, s in SHOULDER.items()}
+WRIST = {k: e + Vector((.044, -.026, -.244)).normalized() * anatomy.FOREARM * HEIGHT for k, e in ELBOW.items()}
+SLEEVE, LEG, RIGID, FOOT, HAND, CLOTH, LAID = 1, 2, 3, 4, 5, 6, 7      # zones for the rig
 
 
 def swatch(table, name):
@@ -275,7 +278,7 @@ TORSO = [  # z, half width, half depth, centre y, squareness
     (1.150, .131, .094, .008, 2.3), (1.260, .150, .105, .008, 2.4), (1.330, .159, .100, .012, 2.4), (1.380, .152, .083, .018, 2.2), (1.415, .116, .066, .022, 2.1),
     (1.440, .076, .056, .024, 2.0), (1.456, .060, .053, .024, 2.0)]
 TOP, HEM, WAIST = 1.450, .600, 1.050
-NU, NZ = 44, 30          # grid of the coat
+NU = 44                  # columns of the coat's sheets
 
 
 def coat(kind, u, z, grow=0.0, closed=False):
@@ -295,6 +298,31 @@ def coat(kind, u, z, grow=0.0, closed=False):
     return Vector((((rx + grow) * k) * math.copysign(abs(s) ** (2 / e), s), cy - ((ry + grow) * k) * math.copysign(abs(c) ** (2 / e), c), z + lift))
 
 
+# Trunk under the coat: height, half width, half depth, centre y, squareness. Shoulders are not in it: they are muscle and bone of their own.
+TRUNK = [(.98, .138, .102, .010, 2.2), (1.060, .119, .087, .010, 2.2), (1.150, .130, .094, .008, 2.3), (1.250, .143, .102, .008, 2.3), (1.320, .137, .095, .010, 2.2),
+         (1.370, .110, .078, .016, 2.1), (1.410, .080, .061, .021, 2.0), (1.440, .064, .055, .024, 2.0), (1.470, .057, .050, .024, 2.0)]
+ARM = [(0, .0350), (.12, .0375), (.28, .0390), (.48, .0372), (.56, .0366), (.66, .0375), (.80, .0360), (1, .0348), (1.1, .0348)]
+CELL = .013                                         # size of the coat's squares
+_upper = {}
+
+
+def joints(kind):
+    """Shoulder, elbow and wrist of the skeleton that wears this body. A and B share one, between the two."""
+    return tuple(t["V"] if kind == "V" else t["A"].lerp(t["B"], .5) for t in (SHOULDER, ELBOW, WRIST))
+
+
+def upper(kind):
+    """The upper half of the coat as a solid, kept because the rig asks it for its weights."""
+    if kind not in _upper:
+        g = GIRTH[kind]
+        cuts = []
+        for z, w, d, y, e in TRUNK:
+            neck = mw.smooth((z - 1.36) / .08)
+            cuts.append((z, w * (g + (1 - g) * neck), d * (1 + (g - 1) * .7 * (1 - neck)), y, e))
+        _upper[kind] = UpperBody(cuts, [(t, r * (1 + (g - 1) * .8)) for t, r in ARM], anatomy.Shoulder(*joints(kind), HEIGHT), arm_axis(kind), g)
+    return _upper[kind]
+
+
 def patch(part, kind, u0, u1, z0, z1, grow, n, m, uv=None):
     rows = [[coat(kind, u0 + (u1 - u0) * i / n, z0 + (z1 - z0) * j / m, grow) for i in range(n + 1)] for j in range(m + 1)]
     b0 = len(part.f)
@@ -302,6 +330,19 @@ def patch(part, kind, u0, u1, z0, z1, grow, n, m, uv=None):
     if not uv:
         for k, face_ in enumerate(part.f[b0:]):
             part.uv[b0 + k] = [(a, (part.v[i][2] - HEM) / (TOP - HEM)) for (a, _), i in zip(part.uv[b0 + k], face_)]
+
+
+def lining(part, thick):
+    """The inner side of a sheet, so that only the skirt is doubled and not the closed skin above it."""
+    n, m = len(part.v), len(part.f)
+    normal = [Vector() for _ in part.v]
+    for f in part.f:
+        a, b, c = (Vector(part.v[i]) for i in f[:3])
+        for i in f:
+            normal[i] += (b - a).cross(c - a)
+    part.v += [tuple(Vector(v) - k.normalized() * thick) for v, k in zip(part.v, normal)]
+    part.f += [tuple(i + n for i in f[::-1]) for f in part.f[:m]]
+    part.uv += [u[::-1] for u in part.uv[:m]]
 
 
 def box(part, centre, size, uv, turn=0.0):
@@ -367,16 +408,18 @@ def body(kind):
     main, trim, fixed, skin = (mw.Part() for _ in range(4))
     F = lambda n: swatch(FIXED, n)      # noqa: E731
     flat = lambda p: (.5, .9)           # noqa: E731
-    # coat: upper part closed, skirt open at the front
-    patch(main, kind, 0, 1, HEM, TOP, 0, NU, NZ)
+    # coat: the upper part is one skin with the sleeves, the skirt is a sheet open at the front
+    cloth = upper(kind)
+    patch(main, kind, 0, 1, HEM, WAIST + .012, 0, NU, 16)
     patch(trim, kind, 0, 1, HEM - .002, HEM + .030, .0040, NU, 2, flat)
     for u0, u1 in ((0, .030), (.970, 1)):
         patch(trim, kind, u0, u1, HEM - .002, WAIST - .02, .0042, 3, 18, flat)
     if not worker:
         patch(trim, kind, .020, .036, WAIST + .02, 1.425, .0036, 2, 16, flat)      # placket, a little to one side
     for z in () if worker else (1.120, 1.200, 1.280, 1.360):
-        q = coat(kind, .046, z, .006)
+        (q,), _ = cloth.lay([coat(kind, .046, z)], .0045)
         box(fixed, q, (.013, .007, .013), F("brass"))
+        mark(fixed, len(fixed.v) - 16, LAID)
     # shoulder seams and a back yoke, so the back is not one flat field
     patch(trim, kind, .22, .78, 1.300, 1.308, .0034, 24, 1, flat)
     # collar
@@ -394,27 +437,31 @@ def body(kind):
     q = coat(kind, .80, WAIST - .050, .030)                    # on the character's right hip
     box(fixed, q, (.075, .045, .080), F("leather"), math.radians(-62))
     box(fixed, q + Vector((-.020, -.010, .016)), (.030, .030, .012), F("brass"), math.radians(-62))
-    # sleeves and cuffs
+    lining(main, .003)
+    b0, v0 = len(main.f), len(main.v)
+    v, f = cloth.skin(WAIST - .014, 1.443, CELL)
+    main.v += v
+    main.f += [tuple(i + v0 for i in q) for q in f]
+    main.uv += [[(.5, min(1, max(0, (main.v[i][2] - HEM) / (TOP - HEM)))) for i in q] for q in main.f[b0:]]
+    mark(main, v0, CLOTH)
+    # what is sewn to the upper part lies on the cloth and moves with it; the seam on the back stops short of the sleeves
+    on = [i for i, q in enumerate(trim.v) if WAIST + .015 < q[2] < 1.430]
+    for i, q in zip(on, cloth.lay([trim.v[i] for i in on], .0040)[0]):
+        trim.v[i], trim.zone[i] = tuple(q), LAID
+    far = {i for i in on if abs(trim.v[i][0]) > .096}
+    kept = [i for i, q in enumerate(trim.f) if not far & set(q)]
+    trim.f, trim.uv = [trim.f[i] for i in kept], [trim.uv[i] for i in kept]
+    # cuffs
     s, e, w = arm_axis(kind)
-    # the sleeve starts inside the chest and bends over the shoulder, so its top continues the slope of the neck
-    path = [s + Vector((-.062, .004, .008)), s + Vector((-.012, 0, -.004)), s.lerp(e, .30) + Vector((.004, 0, 0)), s.lerp(e, .65), e, e.lerp(w, .5), w]
-    pts = [Vector(mw.spline([tuple(p) for p in path], i / 26)) for i in range(27)]
-    prof = [(.030, .040), (.0410, .0520), (.0455, .0500), (.0415, .0455), (.0385, .0420), (.0370, .0395), (.0360, .0380)]
-    r = [tuple(c * (1 + (g - 1) * .8) for c in mw.spline(prof, i / 26)) for i in range(27)]
-
-    def crease(u, t):
-        return 1 + .045 * math.exp(-((t - .66) / .09) ** 2) * math.sin(t * 95 + u * 8)
-    mw.tube(main, pts, r, 20, cap=False, mod=crease)
     d = (w - e).normalized()
     ca, cb = w - d * .060, w + d * .006
     mw.tube(trim, [ca.lerp(cb, i / 4) for i in range(5)], [((.0400 + .0060 * i / 4) * (1 + (g - 1) * .8),) * 2 for i in range(5)], 20, cap=False)
     b0 = len(trim.f) - 4 * 20
     trim.uv[b0:] = [[(.5, .9)] * len(f) for f in trim.f[b0:]]
-    mark(main, (NU + 1) * (NZ + 1), SLEEVE)
     mark(trim, len(trim.v) - 5 * 20, SLEEVE)
-    mirror_from(main, NU * NZ, (NU + 1) * (NZ + 1))
     mirror_from(trim, b0, len(trim.v) - 5 * 20)
-    mark(fixed, 0, RIGID)
+    for i in range(len(fixed.v)):
+        fixed.zone.setdefault(i, RIGID)
     # trousers and boots
     b0, v0 = len(fixed.f), len(fixed.v)
     legs = [(.066, .012, .930), (.074, .012, .840), (.086, .010, .700), (.092, .006, .520), (.097, .010, .400), (.101, .014, .260)]
@@ -539,6 +586,25 @@ def hair_normal(co, n):
     return be.hair_normal(Vector((co.x, co.y, co.z - UP)), n)
 
 
+def keep_normals(ob, cloth):
+    """Remembers how the shape itself faces at every point. The folds under a hanging arm say nothing true about that."""
+    me = ob.data
+    at = me.attributes.new("shape_normal", "FLOAT_VECTOR", "POINT")
+    for v in me.vertices:
+        q, k, _ = cloth.near(v.co)
+        at.data[v.index].vector = k if (q - v.co).length < 1e-4 else v.normal
+
+
+def shade_for_game(obs):
+    """Sets those normals, for the game, which turns them with the bones. Blender works its own out again in every pose."""
+    for me in (o.data for o in obs):
+        at = me.attributes.get("shape_normal")
+        if at:
+            normals = [Vector(d.vector) for d in at.data]
+            me.attributes.remove(at)
+            me.normals_split_custom_set_from_vertices(normals)
+
+
 def make(name, parts, mats, colors):
     obs = []
     for slot, p in parts.items():
@@ -553,8 +619,11 @@ def make(name, parts, mats, colors):
         elif slot == "Hair":
             kw["normals"] = hair_normal
         elif slot in ("ClothMain", "ClothTrim") and "Outfit" in name:
-            kw["thickness"] = .003
-        obs.append(p.build(f"{name}_{slot}", mats[slot], **kw))
+            kw["thickness"] = 0 if slot == "ClothMain" else .003
+        ob = p.build(f"{name}_{slot}", mats[slot], **kw)
+        if "Outfit" in name and slot == "ClothMain":
+            keep_normals(ob, upper(name.split("_")[3][0]))
+        obs.append(ob)
     return obs
 
 
