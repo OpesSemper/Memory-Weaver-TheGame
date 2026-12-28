@@ -14,25 +14,31 @@ namespace MemoryWeaver.Game
 
         static Vector3 Hip(float x, float y, float z) => new(x, y, z);
 
-        public static readonly Pose Calm = new(Vector3.zero,
+        public static readonly Pose Calm = new Pose(Vector3.zero,
             (ArmR, 4, 0, 7), (ArmL, 4, 0, -7), (ForeR, -12, 0, 0), (ForeL, -12, 0, 0),
-            (LegR, 2, 8, 3), (LegL, -2, -8, -3), (ShinR, 3, 0, 0), (ShinL, 5, 0, 0));
+            (LegR, 2, 8, 3), (LegL, -2, -8, -3), (ShinR, 3, 0, 0), (ShinL, 5, 0, 0)).AsStance();
 
-        public static readonly Pose Guard = new(Hip(0, -0.09f, 0),
+        public static readonly Pose Guard = new Pose(Hip(0, -0.09f, 0),
             (Hips, 0, 28, 0), (Chest, 6, -14, 0), (Head, 0, -14, 0),
             (ArmR, -28, 18, 16), (ForeR, -58, 0, 0), (HandR, 6, -22, 0),
             (ArmL, -22, -10, -16), (ForeL, -62, 0, 0),
-            (LegR, 16, 0, 10), (ShinR, 26, 0, 0), (LegL, -30, 0, -8), (ShinL, 24, 0, 0));
+            (LegR, 16, 0, 10), (ShinR, 26, 0, 0), (LegL, -30, 0, -8), (ShinL, 24, 0, 0)).AsStance();
 
-        public static readonly Pose Sit = new(Hip(0, -0.47f, 0),
+        /// <summary>The blade trails low on the right, out of the way of the legs.</summary>
+        public static readonly Pose ArmedRun = new Pose(Hip(0, -0.04f, 0),
+            (Chest, 8, -8, 0), (Head, -6, 8, 0),
+            (ArmR, 40, 0, 24), (ForeR, -16, 0, 0), (HandR, 74, 30, 0),
+            (ArmL, 0, 0, -9), (ForeL, -24, 0, 0)).AsStance();
+
+        public static readonly Pose Sit = new Pose(Hip(0, -0.47f, 0),
             (Chest, 12, 0, 0), (Head, 14, 0, 0),
             (LegR, -84, 8, 0), (ShinR, 82, 0, 0), (LegL, -84, -8, 0), (ShinL, 82, 0, 0),
-            (ArmR, -34, -16, 10), (ForeR, -72, 0, 0), (ArmL, -34, 16, -10), (ForeL, -72, 0, 0));
+            (ArmR, -34, -16, 10), (ForeR, -72, 0, 0), (ArmL, -34, 16, -10), (ForeL, -72, 0, 0)).AsStance();
 
-        public static readonly Pose Looming = new(Hip(0, -0.10f, 0),
+        public static readonly Pose Looming = new Pose(Hip(0, -0.10f, 0),
             (Chest, 16, 0, 0), (Head, -10, 0, 9),
             (ArmR, -14, 0, 9), (ForeR, -16, 0, 0), (ArmL, -10, 0, -11), (ForeL, -20, 0, 0),
-            (LegR, 10, 0, 6), (ShinR, 22, 0, 0), (LegL, -18, 0, -6), (ShinL, 24, 0, 0));
+            (LegR, 10, 0, 6), (ShinR, 22, 0, 0), (LegL, -18, 0, -6), (ShinL, 24, 0, 0)).AsStance();
 
         public static PoseKey[] Attack(uint step, AttackConfig timing)
         {
@@ -75,7 +81,18 @@ namespace MemoryWeaver.Game
             (ArmR, -46, -8, 0), (ForeR, -8, 0, 0), (HandR, 58, 0, 0), (ArmL, -44, 16, 0), (ForeL, -18, 0, 0),
             (LegR, 40, 0, 10), (ShinR, 34, 0, 0), (LegL, -76, 0, -6), (ShinL, 74, 0, 0));
 
-        public static PoseKey[] Dodge(float seconds) => Keys((0, Slip), (seconds * 0.55f, Slip), (seconds, Guard));
+        public static PoseKey[] Dodge(float seconds, bool isBackStep = false) => isBackStep
+            ? Keys((0, HopBack), (seconds * 0.5f, HopBack), (seconds * 0.72f, Settle), (seconds, Guard))
+            : Keys((0, Slip), (seconds * 0.5f, Slip), (seconds * 0.72f, Settle), (seconds, Guard));
+
+        static readonly Pose HopBack = new(Hip(0, -0.10f, 0),
+            (Hips, -6, 14, 0), (Chest, 16, -10, 0), (Head, -12, -4, 0), (ArmR, -44, 24, 26), (ForeR, -50, 0, 0), (HandR, 10, -10, 0),
+            (ArmL, -50, 0, -34), (ForeL, -44, 0, 0), (LegR, -8, 0, 10), (ShinR, 46, 0, 0), (LegL, -48, 0, -8), (ShinL, 34, 0, 0));
+
+        // The landing: low, with the weight over both feet.
+        static readonly Pose Settle = new(Hip(0, -0.26f, 0.02f),
+            (Hips, 0, 20, 0), (Chest, 22, -8, 0), (Head, -18, -10, 0), (ArmR, -14, 16, 26), (ForeR, -48, 0, 0), (HandR, 14, -10, 0),
+            (ArmL, -30, 0, -34), (ForeL, -52, 0, 0), (LegR, 6, 0, 14), (ShinR, 54, 0, 0), (LegL, -52, 0, -12), (ShinL, 56, 0, 0));
 
         static readonly Pose Slip = new(Hip(0, -0.36f, 0.10f),
             (Chest, 44, 0, -10), (Head, -34, 0, 8), (ArmR, 34, 0, 26), (ForeR, -24, 0, 0), (HandR, 40, 0, 0),
@@ -162,7 +179,16 @@ namespace MemoryWeaver.Game
             (LegR, 46, 0, 6), (ShinR, 30, 0, 0), (LegL, -50, 0, -6), (ShinL, 56, 0, 0));
 
         public static readonly PoseKey[] EnemyHurt = Keys((0, Recoil(0.6f)), (0.10f, Recoil(0.6f)), (0.30f, Looming));
-        public static readonly PoseKey[] Stagger = Keys((0, Recoil(1)), (0.9f, Recoil(1)), (1.5f, Looming));
+        public static readonly PoseKey[] Stagger = Keys((0, Recoil(1)), (0.22f, Recoil(1)), (0.55f, Reel()), (0.95f, Sag()), (1.5f, Looming));
+
+        // Thrown back, it catches itself on the other side and sinks before it rises.
+        static Pose Reel() => new(Hip(0.06f, -0.24f, -0.06f),
+            (Chest, 4, -20, -10), (Head, 10, 12, -16), (ArmR, 24, 10, 30), (ForeR, -40, 0, 0), (ArmL, -26, 0, -34), (ForeL, -30, 0, 0),
+            (LegR, 16, 0, 12), (ShinR, 42, 0, 0), (LegL, -34, 0, -12), (ShinL, 46, 0, 0));
+
+        static Pose Sag() => new(Hip(0, -0.30f, 0),
+            (Chest, 34, -8, -4), (Head, 14, 0, -8), (ArmR, -26, 0, 12), (ForeR, -12, 0, 0), (ArmL, -30, 0, -14), (ForeL, -14, 0, 0),
+            (LegR, 4, 0, 12), (ShinR, 54, 0, 0), (LegL, -40, 0, -12), (ShinL, 58, 0, 0));
 
         static Pose Recoil(float k) => new(Hip(0, -0.2f * k, -0.2f * k),
             (Chest, -26 * k, 24 * k, 12 * k), (Head, -30 * k, 0, 20 * k), (ArmR, 10, 30 * k, 40 * k), (ForeR, -26, 0, 0), (ArmL, 16, 0, -54 * k), (ForeL, -34, 0, 0),
@@ -182,7 +208,12 @@ namespace MemoryWeaver.Game
         static PoseKey[] Keys(params (float time, Pose pose)[] keys)
         {
             var result = new PoseKey[keys.Length];
-            for (int i = 0; i < keys.Length; i++) result[i] = new PoseKey(keys[i].time, keys[i].pose);
+            for (int i = 0; i < keys.Length; i++)
+            {
+                // A pose given twice in a row is one held pose, which the figure keeps alive.
+                var pose = i > 0 && keys[i].pose.Matches(result[i - 1].Pose) ? result[i - 1].Pose : keys[i].pose;
+                result[i] = new PoseKey(keys[i].time, pose);
+            }
             return result;
         }
     }

@@ -100,7 +100,7 @@ namespace MemoryWeaver.Game
         void OnDestroy()
         {
             _input?.Dispose();
-            AudioListener.volume = 1;
+            AudioListener.volume = AudioDirector.Loudness;
         }
 
         void Update()
@@ -430,6 +430,7 @@ namespace MemoryWeaver.Game
             enemy.Figure.Play(Poses.Lunge);
             enemy.Push(Flat(player.Mover.Position - enemy.Mover.Position), 9f);
             effects.Dust(stage.fightEnemy.position + Vector3.up * 0.6f, 46);
+            LooseThing.Shake(stage.fightEnemy.position, 13, 1.5f);
             sound.Play("sfx_enemy_body_attack", Bus.Sfx, stage.fightEnemy.position);
             sound.Play("syn_shatter", Bus.Sfx, stage.fightEnemy.position, 0.5f);
             cameraRig.Shake(0.5f);
@@ -496,6 +497,7 @@ namespace MemoryWeaver.Game
             enemy.Figure.Vanish = 0;
             enemy.Figure.Stop();
             enemy.ShoulderMarked = marked;
+            LooseThing.ResetAll();
             player.ResetRules();
             player.SetCombat(true);
             stage.DoorClosed = true;
@@ -548,6 +550,7 @@ namespace MemoryWeaver.Game
                 enemy.Figure.Play(Poses.LungeWindup);
                 enemy.Figure.Flash(0.6f);
                 effects.ArmourBreak(at + Vector3.up * 1.3f);
+                LooseThing.Shake(at, 11, 1.2f);
                 sound.Play("sfx_enemy_body_attack", Bus.Sfx, at);
                 sound.Play("syn_shatter", Bus.Sfx, at, 0.5f);
                 cameraRig.Shake(0.8f);
@@ -663,7 +666,7 @@ namespace MemoryWeaver.Game
             Vector3 side = Vector3.Cross(Vector3.up, Flat(player.Mover.Position - from)).normalized;
             if (Vector3.Dot(side, middle) > 0) side = -side;
             cameraRig.Shot(ClampInside(middle + side * 4.6f + Vector3.up * 1.1f), Vector3.Lerp(middle + Vector3.up, stage.roofGap.position, 0.4f));
-            enemy.Figure.Play(Poses.Leap, holdLast: true);
+            enemy.Figure.Play(Poses.Leap, holdLast: true, airborne: 9);
             sound.Play("sfx_enemy_body_warn", Bus.Sfx, from);
             yield return new WaitForSeconds(0.5f);
             effects.Dust(from, 24);

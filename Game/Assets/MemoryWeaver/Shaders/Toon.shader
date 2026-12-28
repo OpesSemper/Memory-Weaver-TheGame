@@ -21,6 +21,10 @@ Shader "MemoryWeaver/Toon"
         [HDR] _VanishColor ("Vanish Edge", Color) = (2.2, 2.3, 2.6, 1)
         _Flash ("Hit Flash", Range(0, 1)) = 0
         [HDR] _FlashColor ("Hit Flash Color", Color) = (1.3, 1.28, 1.2, 1)
+        [HideInInspector] _HairMiddle ("Hair Middle", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _HairTip ("Hair Tip", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _CoatMiddle ("Coat Middle", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _CoatTip ("Coat Tip", Vector) = (0, 0, 0, 0)
     }
 
     HLSLINCLUDE
@@ -31,6 +35,7 @@ Shader "MemoryWeaver/Toon"
     CBUFFER_START(UnityPerMaterial)
         float4 _BaseMap_ST;
         half4 _BaseColor, _ShadeColor, _DeepShadeColor, _RimColor, _EmissionColor, _OutlineColor, _VanishColor, _FlashColor;
+        float4 _HairMiddle, _HairTip, _CoatMiddle, _CoatTip;
         half _RampThreshold, _RampSoftness, _Ambient, _LightLimit, _RimStrength, _OutlineWidth, _OutlineFromBase, _Vanish, _Flash;
     CBUFFER_END
 
@@ -49,6 +54,18 @@ Shader "MemoryWeaver/Toon"
                          lerp(Hash(i + float3(0, 1, 0)), Hash(i + float3(1, 1, 0)), f.x), f.y),
                     lerp(lerp(Hash(i + float3(0, 0, 1)), Hash(i + float3(1, 0, 1)), f.x),
                          lerp(Hash(i + float3(0, 1, 1)), Hash(i + float3(1, 1, 1)), f.x), f.y), f.z);
+    }
+
+    // Bends hair (x) and coat tails (y) along a curve through their middle and tip. 0 is the root, 1 the tip.
+    float3 Swayed(float4 positionOS, float3 normalOS, float2 along)
+    {
+        float3 positionWS = TransformObjectToWorld(positionOS.xyz);
+        float2 middle = 2.0 * along * (1.0 - along), tip = along * along;
+        float3 coat = _CoatMiddle.xyz * middle.y + _CoatTip.xyz * tip.y;
+        // The legs are behind the cloth, so it moves outward freely and inward only a little.
+        float3 outward = TransformObjectToWorldNormal(normalOS);
+        coat -= outward * min(dot(coat, outward), 0.0) * 0.75;
+        return positionWS + _HairMiddle.xyz * middle.x + _HairTip.xyz * tip.x + coat;
     }
 
     // Cuts the surface away as the object is forgotten. Returns the glowing edge amount.
@@ -86,6 +103,7 @@ Shader "MemoryWeaver/Toon"
             struct Attributes
             {
                 float4 positionOS : POSITION;
+                float2 along : TEXCOORD3;
                 float3 normalOS : NORMAL;
                 float2 uv : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
@@ -108,7 +126,7 @@ Shader "MemoryWeaver/Toon"
                 UNITY_SETUP_INSTANCE_ID(v);
                 UNITY_TRANSFER_INSTANCE_ID(v, o);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
-                o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                o.positionWS = Swayed(v.positionOS, v.normalOS, v.along);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 o.uv = TRANSFORM_TEX(v.uv, _BaseMap);
@@ -189,6 +207,7 @@ Shader "MemoryWeaver/Toon"
             struct Attributes
             {
                 float4 positionOS : POSITION;
+                float2 along : TEXCOORD3;
                 float3 normalOS : NORMAL;
                 float2 uv : TEXCOORD0;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
@@ -209,7 +228,7 @@ Shader "MemoryWeaver/Toon"
                 // A dark version of the surface colour reads as drawn; plain black does not.
                 half3 base = _BaseColor.rgb * SAMPLE_TEXTURE2D_LOD(_BaseMap, sampler_BaseMap, v.uv, 0).rgb;
                 o.color = lerp(_OutlineColor.rgb, base * _ShadeColor.rgb * 0.42, _OutlineFromBase);
-                o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                o.positionWS = Swayed(v.positionOS, v.normalOS, v.along);
                 float4 clip = TransformWorldToHClip(o.positionWS);
                 float3 normalCS = mul((float3x3)UNITY_MATRIX_VP, TransformObjectToWorldNormal(v.normalOS));
                 float2 dir = normalCS.xy / max(length(normalCS.xy), 1e-4);
@@ -250,6 +269,7 @@ Shader "MemoryWeaver/Toon"
             struct Attributes
             {
                 float4 positionOS : POSITION;
+                float2 along : TEXCOORD3;
                 float3 normalOS : NORMAL;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -264,7 +284,7 @@ Shader "MemoryWeaver/Toon"
             {
                 Varyings o;
                 UNITY_SETUP_INSTANCE_ID(v);
-                o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                o.positionWS = Swayed(v.positionOS, v.normalOS, v.along);
                 float3 normalWS = TransformObjectToWorldNormal(v.normalOS);
                 #if _CASTING_PUNCTUAL_LIGHT_SHADOW
                 float3 lightDirection = normalize(_LightPosition - o.positionWS);
@@ -297,6 +317,8 @@ Shader "MemoryWeaver/Toon"
             struct Attributes
             {
                 float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                float2 along : TEXCOORD3;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -310,7 +332,7 @@ Shader "MemoryWeaver/Toon"
             {
                 Varyings o;
                 UNITY_SETUP_INSTANCE_ID(v);
-                o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                o.positionWS = Swayed(v.positionOS, v.normalOS, v.along);
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 return o;
             }

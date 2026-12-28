@@ -10,6 +10,7 @@ namespace MemoryWeaver.Game
         [SerializeField] float followDistance = 2.4f;
         [SerializeField] float combatDistance = 4.6f;
         [SerializeField] float speed = 5f;
+        [SerializeField] float acceleration = 15f;
         [SerializeField] int castTicks = 22;
         [SerializeField] int lineTicks = 300;
         [SerializeField] int restTicks = 120;
@@ -19,8 +20,9 @@ namespace MemoryWeaver.Game
 
         readonly System.Random _random = new(11);
         Encounter _encounter;
+        Vector3 _velocity;
         int _ticks, _lastSide = -1;
-        bool _supporting, _lineUp;
+        bool _supporting, _lineUp, _catchingUp;
         float _threadLife;
 
         public event Action Casting;
@@ -60,7 +62,8 @@ namespace MemoryWeaver.Game
                 return;
             }
             Figure.Paused = false;
-            Mover.Step(Following ? FollowVelocity() : Vector3.zero);
+            _velocity = Vector3.MoveTowards(_velocity, Following ? FollowVelocity() : Vector3.zero, acceleration * Time.fixedDeltaTime);
+            Mover.Step(_velocity);
             if (_supporting) Support();
         }
 
@@ -102,7 +105,9 @@ namespace MemoryWeaver.Game
             }
             Vector3 toGoal = goal - Mover.Position;
             toGoal.y = 0;
-            return toGoal.magnitude < 0.45f ? Vector3.zero : Vector3.ClampMagnitude(toGoal * 2.2f, speed);
+            // Walks up to the place, and then waits until there is a few steps' way to go again.
+            _catchingUp = toGoal.magnitude > (_catchingUp ? 0.25f : 0.9f);
+            return _catchingUp ? Vector3.ClampMagnitude(toGoal * 2.2f, speed) : Vector3.zero;
         }
 
         void Support()

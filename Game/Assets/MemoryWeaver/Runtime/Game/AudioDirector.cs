@@ -80,6 +80,12 @@ namespace MemoryWeaver.Game
             source.Play();
         }
 
+        /// <summary>A run without a window is a check, and it stays silent.</summary>
+        public static float Loudness => Application.isBatchMode ? 0 : 1;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Hush() => AudioListener.volume = Loudness;
+
         public void Initialise(AudioListener listener)
         {
             _forgetFilter = listener.gameObject.AddComponent<AudioLowPassFilter>();
@@ -137,7 +143,7 @@ namespace MemoryWeaver.Game
             _musicOn = Mathf.MoveTowards(_musicOn, _musicTarget, dt * 0.7f);
             _forget = Mathf.MoveTowards(_forget, _forgetTarget, dt * 0.9f);
             if (_forgetFilter) _forgetFilter.cutoffFrequency = Mathf.Lerp(22000, 420, Mathf.Pow(_forget, 0.35f));
-            AudioListener.volume = Mathf.Lerp(1, 0.45f, _forget);
+            AudioListener.volume = Loudness * Mathf.Lerp(1, 0.45f, _forget);
 
             // Equal-power crossfade, so the change has no dip.
             _explore.volume = Mathf.Cos(_combatMix * Mathf.PI / 2) * _musicOn * Gain(Bus.Music);

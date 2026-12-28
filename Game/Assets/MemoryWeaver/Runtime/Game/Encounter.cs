@@ -110,9 +110,10 @@ namespace MemoryWeaver.Game
             Vector3 contact = EnemyPosition + toPlayer * 0.4f + Vector3.up * 1.25f;
             var hit = new HitInfo(step, onLine, armoured, result.dealt, contact);
             _hold = hitStopByTier[(int)hit.Tier];
-            Enemy.Push(-toPlayer, Mathf.Lerp(1.2f, 6.5f, hit.Force));
             if (step == 2 && onLine) Enemy.Stagger(50);
             else Enemy.Flinch();
+            // The first cut comes from the right, the second from the left, and the third straight down.
+            Enemy.Push(-toPlayer, Mathf.Lerp(1.2f, 6.5f, hit.Force), step == 0 ? -40 : step == 1 ? 40 : 0);
             EnemyWasHit?.Invoke(hit);
             if (result.BrokeArmour) BreakArmour();
         }

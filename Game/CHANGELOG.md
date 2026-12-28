@@ -2,6 +2,24 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow SemVer.
 
+## [0.5.0] - 2026-12-28
+
+### Added
+- Hair, coat tails and the enemy's threads trail behind the body and settle when it stops.
+- The lanterns hang from their hooks on joints. They swing in the draught, and more after a heavy blow or landing.
+- Loose sacks of grain in the granary. Walking pushes them, and blades and claws knock them away. Each new try
+  puts them back.
+
+### Changed
+- Feet stay where they land. Steps follow the ground covered, so walking, running, turning and stopping no
+  longer slide.
+- Speed builds up and runs out, and the body leans into a start, a stop and a turn.
+- Every move runs from the hips to the hand on springs. Blows push the same springs, held poses keep moving a
+  little, and the enemy stumbles when it loses its balance.
+- Knockback slows down by friction.
+- Footstep sounds play when a foot touches the ground.
+- Tests and builds without a window make no sound.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added

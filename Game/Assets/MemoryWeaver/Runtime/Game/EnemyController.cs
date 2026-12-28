@@ -23,6 +23,7 @@ namespace MemoryWeaver.Game
         }
 
         [SerializeField] float stalkSpeed = 2.3f;
+        [SerializeField] float acceleration = 11f;
         [SerializeField] float turnSpeed = 260f;
         [SerializeField] float swipeRange = 2.5f;
         [SerializeField] float lungeRange = 7.5f;
@@ -38,7 +39,7 @@ namespace MemoryWeaver.Game
         readonly System.Random _random = new(7);
         Encounter _encounter;
         Strike _strike;
-        Vector3 _push;
+        Vector3 _velocity;
         int _ticks, _pause, _staggerTicks, _circle = 1;
         bool _spent, _open;
 
@@ -71,14 +72,20 @@ namespace MemoryWeaver.Game
         public void SetScripted(bool scripted)
         {
             Enter(scripted ? EnemyState.Scripted : EnemyState.Stalk);
-            if (scripted) Figure.Speed = 0;
+            if (scripted) _velocity = Vector3.zero;
         }
 
-        public void Push(Vector3 direction, float force) => _push = direction.normalized * force;
+        /// <param name="twist">Degrees to the side that the blow turns the body, from the way the blade came.</param>
+        public void Push(Vector3 direction, float force, float twist = 0)
+        {
+            Mover.Push(direction.normalized * force);
+            Figure.Shove(Quaternion.Euler(0, twist, 0) * direction, force / 5.5f);
+        }
 
         public void Stagger(int ticks)
         {
             _staggerTicks = ticks;
+            _velocity = Vector3.zero;
             _open = false;
             Enter(EnemyState.Stagger);
             Figure.Play(Poses.Stagger);
@@ -122,8 +129,6 @@ namespace MemoryWeaver.Game
                 EnemyState.Stagger => After(_staggerTicks),
                 _ => Vector3.zero,
             };
-            velocity += _push;
-            _push *= 0.84f;
             Mover.Step(velocity);
         }
 
@@ -140,7 +145,7 @@ namespace MemoryWeaver.Game
             Vector3 forward = toPlayer.normalized;
             Vector3 side = Vector3.Cross(Vector3.up, forward) * _circle;
             float close = Mathf.Clamp((distance - swipeRange * 0.85f) / 1.5f, -0.7f, 1f);
-            return (forward * close + side * 0.45f) * (stalkSpeed * Mathf.Lerp(1f, 1.25f, Tempo - 1f));
+            return Toward((forward * close + side * 0.45f) * (stalkSpeed * Mathf.Lerp(1f, 1.25f, Tempo - 1f)));
         }
 
         void Begin(Strike strike, PoseKey[] windup)
@@ -161,10 +166,12 @@ namespace MemoryWeaver.Game
             if (_ticks >= length)
             {
                 Enter(EnemyState.Strike);
-                Figure.Play(_strike == lunge ? Poses.Lunge : Poses.Swipe);
+                if (_strike == lunge) Figure.Play(Poses.Lunge, airborne: lunge.active / 60f);
+                else Figure.Play(Poses.Swipe);
+                LooseThing.Strike(Mover.Position, Mover.Forward, _strike.reach, _strike.halfAngle, 1.1f);
                 StrikeStarted?.Invoke();
             }
-            return Vector3.zero;
+            return Toward(Vector3.zero);
         }
 
         Vector3 StrikeStep()
@@ -182,14 +189,20 @@ namespace MemoryWeaver.Game
             }
             if (_ticks >= _strike.active) Enter(EnemyState.Recover);
             float room = ToPlayer().magnitude;
-            return _strike.dash > 0 && room > 1.1f ? Mover.Forward * (_strike.dash / (_strike.active / 60f)) : Mover.Forward * 1.5f;
+            Vector3 velocity = _strike.dash > 0 && room > 1.1f ? Mover.Forward * (_strike.dash / (_strike.active / 60f)) : Mover.Forward * 1.5f;
+            // Part of the speed is left when the blow is over.
+            _velocity = Vector3.ClampMagnitude(velocity, 3.2f);
+            return velocity;
         }
 
         Vector3 After(int length)
         {
             if (_ticks >= length) Enter(EnemyState.Stalk);
-            return Vector3.zero;
+            if (ToPlayer().magnitude < 1.1f) _velocity = Vector3.zero;
+            return Toward(Vector3.zero);
         }
+
+        Vector3 Toward(Vector3 goal) => _velocity = Vector3.MoveTowards(_velocity, goal, acceleration * Time.fixedDeltaTime);
 
         void Enter(EnemyState state)
         {

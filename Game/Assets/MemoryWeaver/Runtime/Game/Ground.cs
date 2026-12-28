@@ -11,7 +11,7 @@ namespace MemoryWeaver.Game
 
         /// <summary>What lies under someone's feet. Unmarked ground counts as dirt.</summary>
         public static Surface Under(Vector3 feet) =>
-            Physics.Raycast(feet + Vector3.up * 0.5f, Vector3.down, out var hit, 1.5f, ~(1 << 2))
+            Physics.Raycast(feet + Vector3.up * 0.5f, Vector3.down, out var hit, 1.5f, Layers.Floor)
             && hit.collider.TryGetComponent(out Ground ground) ? ground.surface : Surface.Dirt;
     }
 }

@@ -95,8 +95,8 @@ namespace MemoryWeaver.EditorTools
                 }
                 Pile(granary, new Vector3(-2f, 0, -8.2f), 0);
                 Pile(granary, new Vector3(2f, 0, -8.2f), 0);
-                Model("SM_Sack", granary, new Vector3(3.6f, 0, 4.3f), 25);
-                Model("SM_Sack", granary, new Vector3(-3.7f, 0, -3.9f), 70);
+                foreach (var (x, z, yaw) in new[] { (3.6f, 4.3f, 25f), (-3.7f, -3.9f, 70f), (3.5f, -2.6f, 140f), (-3.5f, 2.3f, 200f), (-2.9f, 2.9f, 310f), (3.3f, -6.3f, 15f), (-0.9f, -7.0f, 80f) })
+                    LooseSack(granary, new Vector3(x, 0.01f, z), yaw);
 
                 Lantern(granary, new Vector3(-2.35f, 2.35f, 9.39f), 0, 9);
                 Lantern(granary, new Vector3(2.35f, 2.35f, 9.39f), 0, 9);
@@ -132,6 +132,31 @@ namespace MemoryWeaver.EditorTools
                 Wall(parent, at + Vector3.up * 0.65f, size);
             }
 
+            PhysicsMaterial _sackcloth;
+
+            void LooseSack(Transform parent, Vector3 at, float yaw)
+            {
+                var sack = Loose(Model("SM_Sack", parent, at, yaw), 18, 2.6f, false);
+                // Grain settles at the bottom, so a push slides the sack and only a blow tips it.
+                sack.centerOfMass = new Vector3(0, 0.25f, 0);
+                sack.linearDamping = 0.4f;
+                sack.angularDamping = 1.6f;
+                var box = sack.gameObject.AddComponent<BoxCollider>();
+                box.center = new Vector3(0, 0.37f, 0);
+                box.size = new Vector3(0.50f, 0.74f, 0.46f);
+                box.sharedMaterial = _sackcloth ??= new PhysicsMaterial("Sackcloth") { staticFriction = 0.45f, dynamicFriction = 0.4f, bounciness = 0, frictionCombine = PhysicsMaterialCombine.Minimum };
+            }
+
+            static Rigidbody Loose(GameObject thing, float mass, float kick, bool hangs)
+            {
+                foreach (var part in thing.GetComponentsInChildren<Transform>()) part.gameObject.layer = Layers.Loose;
+                var body = thing.AddComponent<Rigidbody>();
+                body.mass = mass;
+                body.interpolation = RigidbodyInterpolation.Interpolate;
+                thing.AddComponent<LooseThing>().Bind(kick, hangs);
+                return body;
+            }
+
             /// <summary>A lantern on its bracket. The wall is behind it.</summary>
             void Lantern(Transform parent, Vector3 at, float yaw, float range)
             {
@@ -139,8 +164,22 @@ namespace MemoryWeaver.EditorTools
                 var lantern = Model("SM_Lantern", parent, at, yaw);
                 // Its own light hangs beside it, and its shadow would cover half the room.
                 foreach (var part in lantern.GetComponentsInChildren<Renderer>()) part.shadowCastingMode = ShadowCastingMode.Off;
-                var light = Child<Light>(parent, "Lantern Light");
-                light.transform.localPosition = at + Quaternion.Euler(0, yaw, 0) * new Vector3(0, 0.1f, 0.4f);
+                // It hangs from the hook by its ring, and the light swings with it.
+                var body = Loose(lantern, 2, 1.3f, true);
+                body.automaticCenterOfMass = body.automaticInertiaTensor = false;
+                body.centerOfMass = new Vector3(0, 0.14f, 0);
+                body.inertiaTensor = new Vector3(0.03f, 0.012f, 0.03f);
+                body.linearDamping = body.angularDamping = 0.6f;
+                var hook = lantern.AddComponent<ConfigurableJoint>();
+                hook.anchor = new Vector3(0, 0.375f, 0);
+                hook.xMotion = hook.yMotion = hook.zMotion = ConfigurableJointMotion.Locked;
+                hook.angularXMotion = hook.angularYMotion = hook.angularZMotion = ConfigurableJointMotion.Limited;
+                hook.lowAngularXLimit = new SoftJointLimit { limit = -38 };
+                hook.highAngularXLimit = new SoftJointLimit { limit = 38 };
+                hook.angularYLimit = new SoftJointLimit { limit = 20 };
+                hook.angularZLimit = new SoftJointLimit { limit = 38 };
+                var light = Child<Light>(lantern.transform, "Lantern Light");
+                light.transform.localPosition = new Vector3(0, 0.1f, 0.4f);
                 light.type = LightType.Point;
                 light.color = Palette.Amber;
                 light.range = range;
@@ -414,7 +453,7 @@ namespace MemoryWeaver.EditorTools
                 follow.Damping = new Vector3(0.05f, 0.12f, 0.08f);
                 var obstacles = follow.AvoidObstacles;
                 obstacles.Enabled = true;
-                obstacles.CollisionFilter = ~(1 << CharacterLayer);
+                obstacles.CollisionFilter = Layers.Floor;
                 obstacles.CameraRadius = 0.18f;
                 obstacles.DampingFromCollision = 0.4f;
                 follow.AvoidObstacles = obstacles;

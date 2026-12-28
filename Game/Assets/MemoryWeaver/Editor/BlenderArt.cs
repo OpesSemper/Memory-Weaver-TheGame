@@ -286,7 +286,8 @@ namespace MemoryWeaver.EditorTools
                 if (name is "M_LanternGlass" or "M_LanternFlame")
                 {
                     material.EnableKeyword("_EMISSION");
-                    material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                    // URP takes the glow away from a material that claims to give no light.
+                    material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeDirectEmission;
                     material.SetColor("_EmissionColor", color);
                 }
                 if (color.a < 1) MakeTransparent(material);

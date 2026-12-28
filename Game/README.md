@@ -3,6 +3,8 @@
 A solo demo for trying the sound, the fight and the look. The village around the granary is made of stand-ins.
 
 - Unity 6000.7.1f1 with the Windows IL2CPP module, URP.
+- Characters are posed in code: `Poses` holds the moves, `Figure` runs them on springs, and `Footwork` places the
+  feet. There are no animation clips.
 - Combat rules are in Rust: `Native/mw_combat`. Unity loads the built copy in
   `Assets/MemoryWeaver/Plugins/x86_64/mw_combat.dll`.
 

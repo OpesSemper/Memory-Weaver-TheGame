@@ -9,7 +9,7 @@ namespace MemoryWeaver.EditorTools
         const string Art = "Assets/MemoryWeaver/Art/", LocalArt = "Assets/Local/Art/";
         const string Audio = "Assets/Local/Resources/DemoAudio/";
 
-        public override uint GetVersion() => 3;
+        public override uint GetVersion() => 4;
 
         void OnPreprocessModel()
         {
@@ -27,6 +27,33 @@ namespace MemoryWeaver.EditorTools
             importer.avatarSetup = ModelImporterAvatarSetup.NoAvatar;
             importer.importNormals = ModelImporterNormals.Import;
             importer.importCameras = importer.importLights = false;
+        }
+
+        /// <summary>Stores in the fourth UV set how far each vertex is from the root of its hair (x) or coat tail (y), for <see cref="Game.Sway"/>.</summary>
+        void OnPostprocessModel(GameObject root)
+        {
+            foreach (var skin in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                bool isThread = skin.name.EndsWith("_Threads"), isHair = isThread || (skin.name.Contains("Hair") && !skin.name.Contains("_Face_"));
+                bool isCoat = skin.name.Contains("_Outfit_") && skin.name.Contains("_Cloth");
+                if (!isHair && !isCoat) continue;
+                var mesh = skin.sharedMesh;
+                var toRoot = root.transform.worldToLocalMatrix * skin.transform.localToWorldMatrix;
+                var bones = System.Array.ConvertAll(mesh.bindposes, bind => (Vector3)(toRoot * bind.inverse).GetColumn(3));
+                var weights = mesh.boneWeights;
+                var vertices = mesh.vertices;
+                var along = new Vector2[vertices.Length];
+                for (int i = 0; i < along.Length; i++)
+                {
+                    Vector3 at = toRoot.MultiplyPoint3x4(vertices[i]);
+                    int bone = weights[i].boneIndex0;
+                    if (isThread) along[i].x = Mathf.InverseLerp(0.10f, 0.40f, Vector3.Distance(at, bones[bone]));
+                    // The middle of the skull is a hand above the joint of the head.
+                    else if (isHair) along[i].x = Mathf.InverseLerp(0.10f, 0.25f, Vector3.Distance(at, bones[bone] + Vector3.up * 0.10f));
+                    else if (skin.bones[bone].name is "Hips" or "Spine" or "Thigh_L" or "Thigh_R") along[i].y = Mathf.InverseLerp(0.92f, 0.60f, at.y);
+                }
+                mesh.SetUVs(3, along);
+            }
         }
 
         void OnPreprocessTexture()

@@ -20,8 +20,7 @@ namespace MemoryWeaver.Game
         AudioDirector _sound;
         Effects _effects;
         Hud _hud;
-        float _stepDistance, _slowLeft, _normalSpeed;
-        Vector3 _lastStep;
+        float _slowLeft, _normalSpeed, _nextStep;
 
         public ComboCounter Combo => _combo;
 
@@ -36,6 +35,7 @@ namespace MemoryWeaver.Game
             _sound = sound;
             _effects = effects;
             _hud = hud;
+            player.Figure.Feet.Landed += OnFootDown;
             player.Swung += OnSwing;
             player.Dodged += () => sound.Play("sfx_player_move_dodge", Bus.Sfx, player.Mover.Position, 1, 0.03f);
             player.ParryStarted += () => sound.Play("sfx_weapon_sword_swing", Bus.Sfx, player.Mover.Position, 0.5f, 0.03f);
@@ -80,7 +80,6 @@ namespace MemoryWeaver.Game
             if (_encounter.IsFighting) _combo.Tick(Time.deltaTime);
             else _combo.Break();
             _hud.SetCombo(_combo.Count, _combo.Tier);
-            Footsteps();
         }
 
         void OnSwing(uint step) =>
@@ -164,23 +163,18 @@ namespace MemoryWeaver.Game
             Slow(0.3f, 0.6f);
         }
 
-        void Footsteps()
+        /// <summary>A step is heard when the foot touches the floor, louder the faster it comes down.</summary>
+        void OnFootDown(Vector3 position)
         {
-            Vector3 position = _player.Mover.Position;
-            Vector3 moved = position - _lastStep;
-            moved.y = 0;
-            _stepDistance += moved.magnitude;
-            _lastStep = position;
-            if (_player.Snapshot.action != CombatAction.Idle || _player.Figure.Speed < 0.6f) _stepDistance = 0;
-            if (_stepDistance < (_player.InCombat ? 1.25f : 1.05f)) return;
-            _stepDistance = 0;
+            if (Time.time < _nextStep || _player.Figure.Speed < 0.6f) return;
+            _nextStep = Time.time + 0.12f;
             string name = Ground.Under(position) switch
             {
                 Surface.Wood => "syn_foot_wood",
                 Surface.Stone => "sfx_player_foot_stone",
                 _ => "sfx_player_foot_dirt",
             };
-            _sound.Play(name, Bus.Sfx, position, 0.7f, 0.03f);
+            _sound.Play(name, Bus.Sfx, position, Mathf.Lerp(0.4f, 0.75f, _player.Figure.Speed / 5), 0.03f);
         }
     }
 }

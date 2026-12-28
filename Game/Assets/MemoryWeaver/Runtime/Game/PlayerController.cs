@@ -14,7 +14,8 @@ namespace MemoryWeaver.Game
         [Header("Movement")]
         [SerializeField] float runSpeed = 5.4f;
         [SerializeField] float walkSpeed = 3.0f;
-        [SerializeField] float acceleration = 14f;
+        [Tooltip("Metres per second, gained and lost each second.")]
+        [SerializeField] float acceleration = 26f, braking = 34f;
         [SerializeField] float turnSpeed = 720f;
         [SerializeField] float dodgeDistance = 4.2f;
         [SerializeField] float[] lungePerSwing = { 0.75f, 0.85f, 1.35f };
@@ -32,10 +33,8 @@ namespace MemoryWeaver.Game
         CameraRig _camera;
         Encounter _encounter;
         Vector3 _velocity, _actionDirection;
-        uint _lastSwing, _lastHitSwing;
+        uint _lastSwing, _lastHitSwing, _lastSweep;
         CombatAction _lastAction;
-        float _knockback;
-        Vector3 _knockDirection;
         int _stunTicks;
 
         public event Action<uint> Swung;
@@ -61,6 +60,7 @@ namespace MemoryWeaver.Game
         {
             InCombat = value;
             Figure.Stance = value ? Poses.Guard : Poses.Calm;
+            Figure.RunningStance = value ? Poses.ArmedRun : null;
             Figure.WeaponShown = value;
         }
 
@@ -69,10 +69,9 @@ namespace MemoryWeaver.Game
             _session?.Dispose();
             _session = new CombatSession(combat);
             _snapshot = default;
-            _lastSwing = _lastHitSwing = 0;
+            _lastSwing = _lastHitSwing = _lastSweep = 0;
             _lastAction = CombatAction.Idle;
             _stunTicks = 0;
-            _knockback = 0;
             _velocity = Vector3.zero;
             Figure.Stop();
         }
@@ -83,19 +82,24 @@ namespace MemoryWeaver.Game
         public Defence ReceiveBlow()
         {
             var defence = _session.ReceiveBlow();
-            if (defence == Defence.Parried) Figure.Play(Poses.Deflect);
+            if (defence != Defence.Parried) return defence;
+            Figure.Play(Poses.Deflect);
+            Figure.Shove(-Mover.Forward, 0.5f);
+            Mover.Push(-Mover.Forward * 2.4f);
             return defence;
         }
 
         public void TakeHit(Vector3 from, float force)
         {
-            _knockDirection = Mover.Position - from;
-            _knockDirection.y = 0;
-            _knockDirection.Normalize();
-            _knockback = force;
+            Vector3 away = Mover.Position - from;
+            away.y = 0;
+            away.Normalize();
+            _velocity = Vector3.zero;
             _stunTicks = 20;
             ResetSwing();
+            Mover.Push(away * force);
             Figure.Play(Poses.Hurt);
+            Figure.Shove(away, force / 8);
         }
 
         void ResetSwing()
@@ -103,7 +107,7 @@ namespace MemoryWeaver.Game
             _session.Dispose();
             _session = new CombatSession(combat);
             _snapshot = default;
-            _lastSwing = _lastHitSwing = 0;
+            _lastSwing = _lastHitSwing = _lastSweep = 0;
             _lastAction = CombatAction.Idle;
         }
 
@@ -146,15 +150,16 @@ namespace MemoryWeaver.Game
             {
                 CombatAction.Attack => SwingVelocity(),
                 CombatAction.Dodge => DodgeVelocity(),
-                CombatAction.Parry => _velocity = Vector3.zero,
+                CombatAction.Parry => Brake(),
                 _ => RunVelocity(wish),
             };
-            if (_knockback > 0.05f)
-            {
-                velocity += _knockDirection * _knockback;
-                _knockback *= 0.86f;
-            }
             Mover.Step(velocity);
+            if (_snapshot.IsHitActive && _snapshot.swingId != _lastSweep)
+            {
+                _lastSweep = _snapshot.swingId;
+                LooseThing.Strike(Mover.Position, Mover.Forward, reach, swingHalfAngle, _snapshot.comboStep == 2 ? 1 : 0.7f);
+                if (_snapshot.comboStep == 2) LooseThing.Shake(Mover.Position + Mover.Forward * 1.2f, 6, 0.3f);
+            }
             if (_snapshot.IsHitActive && _snapshot.swingId != _lastHitSwing) TryHit();
         }
 
@@ -169,6 +174,8 @@ namespace MemoryWeaver.Game
                 if (toEnemy.magnitude < reach + 1.6f && Vector3.Angle(aim, toEnemy) < aimAssistAngle) aim = toEnemy.normalized;
             }
             _actionDirection = aim;
+            // A run flows into the first swing instead of stopping dead.
+            _velocity = aim * Mathf.Max(0, Vector3.Dot(_velocity, aim));
             Mover.FaceNow(aim);
             Figure.Play(Poses.Attack(_snapshot.comboStep, combat.Attack(_snapshot.comboStep)));
             Swung?.Invoke(_snapshot.comboStep);
@@ -178,8 +185,10 @@ namespace MemoryWeaver.Game
         {
             _actionDirection = wish.sqrMagnitude > 0.04f ? wish.normalized : -Mover.Forward;
             // A back-step keeps facing the enemy; any other dodge turns into its direction.
-            if (wish.sqrMagnitude > 0.04f) Mover.FaceNow(_actionDirection);
-            Figure.Play(Poses.Dodge(combat.dodgeTicks / 60f));
+            bool isBackStep = wish.sqrMagnitude <= 0.04f;
+            if (!isBackStep) Mover.FaceNow(_actionDirection);
+            float seconds = combat.dodgeTicks / 60f;
+            Figure.Play(Poses.Dodge(seconds, isBackStep), airborne: seconds * 0.62f);
             Dodged?.Invoke();
         }
 
@@ -193,26 +202,27 @@ namespace MemoryWeaver.Game
 
         Vector3 SwingVelocity()
         {
-            _velocity = Vector3.zero;
-            var timing = combat.Attack(_snapshot.comboStep);
-            uint moving = timing.startup + timing.active;
-            if (_snapshot.tick >= moving) return Vector3.zero;
+            Brake();
             if (_encounter.EnemyIsTargetable)
             {
                 Vector3 toEnemy = _encounter.EnemyPosition - Mover.Position;
                 toEnemy.y = 0;
-                if (toEnemy.magnitude < stopDistance && Vector3.Dot(toEnemy, _actionDirection) > 0) return Vector3.zero;
+                if (toEnemy.magnitude < stopDistance && Vector3.Dot(toEnemy, _actionDirection) > 0) return _velocity = Vector3.zero;
             }
+            var timing = combat.Attack(_snapshot.comboStep);
+            uint moving = timing.startup + timing.active;
+            if (_snapshot.tick >= moving) return _velocity;
             float t = _snapshot.tick / (float)moving;
             // The step starts slow and lands with the blade; the curve integrates to 1.
             float curve = 3f * t * t;
-            return _actionDirection * (lungePerSwing[_snapshot.comboStep] * curve / (moving / 60f));
+            return _velocity + _actionDirection * (lungePerSwing[_snapshot.comboStep] * curve / (moving / 60f));
         }
 
         Vector3 DodgeVelocity()
         {
             float t = _snapshot.tick / (float)combat.dodgeTicks;
-            float curve = 3f * (1 - t) * (1 - t);
+            // A push-off, a flight at nearly one speed, and a landing. The curve integrates to 1.
+            float curve = 1.5f * (1 - t * t);
             Vector3 velocity = _actionDirection * (dodgeDistance * curve / (combat.dodgeTicks / 60f));
             _velocity = Vector3.ClampMagnitude(velocity, runSpeed);
             return velocity;
@@ -221,10 +231,14 @@ namespace MemoryWeaver.Game
         Vector3 RunVelocity(Vector3 wish)
         {
             Vector3 target = wish * (InCombat ? runSpeed : walkSpeed);
-            _velocity = Vector3.Lerp(_velocity, target, Ease.Damp(acceleration, Time.fixedDeltaTime));
+            // Weight: speed builds up and runs out, and turning around costs both.
+            float change = Vector3.Dot(target, _velocity) < 0 ? braking * 1.25f : target.sqrMagnitude < _velocity.sqrMagnitude ? braking : acceleration;
+            _velocity = Vector3.MoveTowards(_velocity, target, change * Time.fixedDeltaTime);
             if (wish.sqrMagnitude > 0.01f) Mover.TurnToward(wish, turnSpeed);
             return _velocity;
         }
+
+        Vector3 Brake() => _velocity = Vector3.MoveTowards(_velocity, Vector3.zero, braking * Time.fixedDeltaTime);
 
         void TryHit()
         {
