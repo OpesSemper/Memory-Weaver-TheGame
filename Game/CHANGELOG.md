@@ -2,6 +2,18 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow SemVer.
 
+## [Unreleased]
+
+### Changed
+- Running into a loose sack costs speed instead of stopping the runner dead. Behind the load, a run slows to a
+  walking pace.
+- A side cut or a swipe carries loose things to the side of the cut.
+
+### Fixed
+- Blows hardly turned loose things, so sacks slid upright. Now they rock and tip over.
+- People popped up onto a lying sack. Now they push it.
+- A dodge or a lunge no longer keeps adding speed to a sack in its way.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added

@@ -100,6 +100,9 @@ namespace MemoryWeaver.Game
             else _enemyTarget.health = phaseTwoEndsAt;
         }
 
+        /// <summary>The first cut comes from the right, the second from the left, and the third straight down.</summary>
+        public static float CutTwist(uint step) => step == 0 ? -40 : step == 1 ? 40 : 0;
+
         public void PlayerHit(uint step)
         {
             bool onLine = Enemy.IsOpen || Enemy.WeakLine.IsHitFrom(PlayerPosition);
@@ -112,8 +115,7 @@ namespace MemoryWeaver.Game
             _hold = hitStopByTier[(int)hit.Tier];
             if (step == 2 && onLine) Enemy.Stagger(50);
             else Enemy.Flinch();
-            // The first cut comes from the right, the second from the left, and the third straight down.
-            Enemy.Push(-toPlayer, Mathf.Lerp(1.2f, 6.5f, hit.Force), step == 0 ? -40 : step == 1 ? 40 : 0);
+            Enemy.Push(-toPlayer, Mathf.Lerp(1.2f, 6.5f, hit.Force), CutTwist(step));
             EnemyWasHit?.Invoke(hit);
             if (result.BrokeArmour) BreakArmour();
         }

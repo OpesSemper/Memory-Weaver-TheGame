@@ -5587,7 +5587,7 @@ CharacterController:
   m_Height: 1.76
   m_Radius: 0.3
   m_SlopeLimit: 45
-  m_StepOffset: 0.25
+  m_StepOffset: 0.1
   m_SkinWidth: 0.03
   m_MinMoveDistance: 0.001
   m_Center: {x: 0, y: 0.9, z: 0}
@@ -36461,7 +36461,7 @@ CharacterController:
   m_Height: 1.53
   m_Radius: 0.3
   m_SlopeLimit: 45
-  m_StepOffset: 0.25
+  m_StepOffset: 0.1
   m_SkinWidth: 0.03
   m_MinMoveDistance: 0.001
   m_Center: {x: 0, y: 0.78499997, z: 0}
@@ -43748,7 +43748,7 @@ CharacterController:
   m_Height: 1.72
   m_Radius: 0.3
   m_SlopeLimit: 45
-  m_StepOffset: 0.25
+  m_StepOffset: 0.1
   m_SkinWidth: 0.03
   m_MinMoveDistance: 0.001
   m_Center: {x: 0, y: 0.88, z: 0}
@@ -46548,7 +46548,7 @@ CharacterController:
   m_Height: 1.98
   m_Radius: 0.3
   m_SlopeLimit: 45
-  m_StepOffset: 0.25
+  m_StepOffset: 0.1
   m_SkinWidth: 0.03
   m_MinMoveDistance: 0.001
   m_Center: {x: 0, y: 1.01, z: 0}

@@ -28,6 +28,8 @@ namespace MemoryWeaver.Tests
             yield return SceneManager.LoadSceneAsync("Demo");
             foreach (var behaviour in Object.FindObjectsByType<MonoBehaviour>())
                 if (behaviour is PlayerController or EnemyController or Companion or GameDirector) behaviour.enabled = false;
+            // The game sets this when it starts, and it is switched off here.
+            Time.fixedDeltaTime = 1f / 60;
             _all = Object.FindObjectsByType<LooseThing>();
             _player = Object.FindAnyObjectByType<PlayerController>().GetComponent<Mover>();
             // Out of the way of what falls and slides here.
@@ -94,6 +96,90 @@ namespace MemoryWeaver.Tests
             Assert.That(pushed, Is.GreaterThan(0.3f));
             Assert.That(sack.Body.linearVelocity.magnitude, Is.LessThan(0.05f));
             Assert.That(sack.Body.worldCenterOfMass.y, Is.InRange(0.1f, 0.6f));
+        }
+
+        LooseThing Lay(Vector3 at, Quaternion turn)
+        {
+            var sack = _all.First(thing => !thing.Hangs);
+            sack.Body.position = sack.transform.position = at;
+            sack.Body.rotation = sack.transform.rotation = turn;
+            return sack;
+        }
+
+        [UnityTest]
+        public IEnumerator RunningIntoASackCostsSpeedButNeverStopsDead()
+        {
+            var sack = Lay(new Vector3(0, 0.01f, 1), Quaternion.identity);
+            _player.Warp(new Vector3(0, 0.02f, 3), 180);
+            yield return new WaitForSeconds(0.5f);
+            var walker = _player.gameObject.AddComponent<Walker>();
+            (walker.mover, walker.velocity) = (_player, new Vector3(0, 0, -5.4f));
+            yield return new WaitUntil(() => sack.Body.linearVelocity.magnitude > 1);
+            float slowest = 9, fastest = 0;
+            for (int i = 0; i < 12; i++)
+            {
+                yield return new WaitForFixedUpdate();
+                slowest = Mathf.Min(slowest, _player.Velocity.magnitude);
+            }
+            yield return new WaitForSeconds(0.7f);
+            fastest = _player.Velocity.magnitude;
+            Debug.Log($"Loose sack: a runner keeps {slowest:0.0} m/s after the knock and {fastest:0.0} m/s behind the load");
+            Assert.That(slowest, Is.InRange(2.5f, 4.8f), "just after the knock");
+            Assert.That(fastest, Is.InRange(1, 3), "pushing for a while");
+        }
+
+        [UnityTest]
+        public IEnumerator ADodgeDoesNotShootASackAcrossTheRoom()
+        {
+            var sack = Lay(new Vector3(0, 0.01f, 1), Quaternion.identity);
+            _player.Warp(new Vector3(0, 0.02f, 3), 180);
+            yield return new WaitForSeconds(0.5f);
+            var walker = _player.gameObject.AddComponent<Walker>();
+            (walker.mover, walker.velocity) = (_player, new Vector3(0, 0, -24));
+            float fastest = 0;
+            for (int i = 0; i < 16; i++)
+            {
+                yield return new WaitForFixedUpdate();
+                fastest = Mathf.Max(fastest, sack.Body.linearVelocity.magnitude);
+            }
+            walker.velocity = Vector3.zero;
+            Assert.That(fastest, Is.InRange(2, 6.5f));
+        }
+
+        [UnityTest]
+        public IEnumerator NobodyPopsUpOntoALyingSack()
+        {
+            var sack = Lay(new Vector3(0, 0.25f, 1), Quaternion.Euler(90, 0, 0));
+            _player.Warp(new Vector3(0, 0.02f, 3), 180);
+            yield return new WaitForSeconds(0.8f);
+            Assert.That(Lean(sack), Is.GreaterThan(80), "it lies");
+            var walker = _player.gameObject.AddComponent<Walker>();
+            (walker.mover, walker.velocity) = (_player, new Vector3(0, 0, -5.4f));
+            float highest = 0;
+            for (int i = 0; i < 60; i++)
+            {
+                yield return new WaitForFixedUpdate();
+                highest = Mathf.Max(highest, _player.Position.y);
+            }
+            Assert.That(highest, Is.LessThan(0.08f));
+            Assert.That(sack.transform.position.z, Is.LessThan(0.5f), "it is pushed instead");
+        }
+
+        [UnityTest]
+        public IEnumerator AFinishingBlowTipsASackAndACutCarriesItSideways()
+        {
+            var sack = Lay(new Vector3(0, 0.01f, 1), Quaternion.identity);
+            yield return new WaitForSeconds(0.5f);
+            LooseThing.Strike(new Vector3(0, 0, 2.2f), Vector3.back, 2, 70, 1);
+            yield return new WaitForSeconds(2);
+            Assert.That(Lean(sack), Is.GreaterThan(60), "tipped over");
+            Lay(new Vector3(0, 0.01f, 1), Quaternion.identity);
+            sack.Body.linearVelocity = sack.Body.angularVelocity = Vector3.zero;
+            yield return new WaitForSeconds(0.5f);
+            // From the right to the left of someone who faces -Z, which is toward +X.
+            LooseThing.Strike(new Vector3(0, 0, 2.2f), Vector3.back, 2, 70, 1, -40);
+            yield return new WaitForSeconds(0.2f);
+            Assert.That(sack.Body.worldCenterOfMass.x, Is.GreaterThan(0.05f));
         }
 
         [UnityTest]

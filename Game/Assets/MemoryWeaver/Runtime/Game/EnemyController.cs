@@ -168,7 +168,7 @@ namespace MemoryWeaver.Game
                 Enter(EnemyState.Strike);
                 if (_strike == lunge) Figure.Play(Poses.Lunge, airborne: lunge.active / 60f);
                 else Figure.Play(Poses.Swipe);
-                LooseThing.Strike(Mover.Position, Mover.Forward, _strike.reach, _strike.halfAngle, 1.1f);
+                LooseThing.Strike(Mover.Position, Mover.Forward, _strike.reach, _strike.halfAngle, 1.1f, _strike == swipe ? -40 : 0);
                 StrikeStarted?.Invoke();
             }
             return Toward(Vector3.zero);
