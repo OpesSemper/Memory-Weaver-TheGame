@@ -32,6 +32,8 @@ namespace MemoryWeaver.Game
 
         public event Action<StartMode> StartRequested;
         public event Action ResumeRequested, TitleRequested, QuitRequested;
+        /// <summary>The player changed a setting. DisplayChanged is for the size of the screen or window.</summary>
+        public event Action SettingsChanged, DisplayChanged;
 
         /// <summary>True while a screen needs the mouse pointer.</summary>
         public bool NeedsPointer => IsShown(_title) || IsShown(_choices) || IsShown(_modal) && _modalNeedsPointer || IsShown(_pause) || _creator is { IsOpen: true };
@@ -41,11 +43,11 @@ namespace MemoryWeaver.Game
         public bool IsWaitingForContinue { get; private set; }
         public IReadOnlyList<VisualElement> OpenChoices { get; private set; } = Array.Empty<VisualElement>();
 
-        public void Initialise(GameInput input, AudioDirector audioDirector)
+        public void Initialise(GameInput input, AudioDirector audioDirector, GameSettings settings)
         {
             _input = input;
             _audio = audioDirector;
-            BuildPause();
+            BuildPause(settings);
         }
 
         /// <summary>Starts the game as the title buttons do. Used by tests.</summary>
@@ -106,7 +108,7 @@ namespace MemoryWeaver.Game
             _continueButton = NewButton(card, "", () => StartRequested?.Invoke(StartMode.Story));
             NewButton(card, "สร้างตัวละครใหม่", () => StartRequested?.Invoke(StartMode.NewCharacter));
             NewButton(card, "ข้ามไปการต่อสู้", () => StartRequested?.Invoke(StartMode.Fight));
-            NewButton(card, "ตั้งค่าเสียงและเมาส์", () => ShowPause(true, fromTitle: true));
+            NewButton(card, "ตั้งค่า", () => ShowPause(true, fromTitle: true));
             NewButton(card, "ออกจากเกม", () => QuitRequested?.Invoke());
         }
 
@@ -144,18 +146,58 @@ namespace MemoryWeaver.Game
             _bannerText = Text(_banner, "", "banner-text");
         }
 
-        void BuildPause()
+        void BuildPause(GameSettings settings)
         {
-            var panel = Add(_pause, "panel");
+            var panel = Add(_pause, "panel", "panel--wide");
             Text(panel, "ตั้งค่า", "panel-title");
-            Slider(panel, "เพลง", _audio.Volume(Bus.Music), v => _audio.SetVolume(Bus.Music, v));
-            Slider(panel, "เสียงเอฟเฟกต์", _audio.Volume(Bus.Sfx), v => _audio.SetVolume(Bus.Sfx, v));
-            Slider(panel, "บรรยากาศ", _audio.Volume(Bus.Ambience), v => _audio.SetVolume(Bus.Ambience, v));
-            Slider(panel, "เสียงตัวละคร", _audio.Volume(Bus.Voice), v => _audio.SetVolume(Bus.Voice, v));
-            Slider(panel, "เสียงเมนู", _audio.Volume(Bus.Ui), v => _audio.SetVolume(Bus.Ui, v));
-            Slider(panel, "ความไวเมาส์", _input.Sensitivity / 2f, v => _input.Sensitivity = Mathf.Max(0.1f, v * 2f));
+            var columns = Add(panel, "columns");
+
+            var picture = Add(columns, "column");
+            Text(picture, "ภาพ", "column-title");
+            void Changed() => SettingsChanged?.Invoke();
+            void Resized() => DisplayChanged?.Invoke();
+            Choice(picture, "resolution", "ความละเอียด", Resolutions(), size => size == Vector2Int.zero ? "ตามจอ" : $"{size.x} × {size.y}",
+                () => settings.Resolution, v => settings.Resolution = v, Resized);
+            Choice(picture, "display-mode", "การแสดงผล", new[] { DisplayMode.Fullscreen, DisplayMode.Window }, v => v == DisplayMode.Window ? "หน้าต่าง" : "เต็มจอ",
+                () => settings.Mode, v => settings.Mode = v, Resized);
+            Choice(picture, "vsync", "VSync", Switch, OnOff, () => settings.VSync, v => settings.VSync = v, Changed);
+            Choice(picture, "frame-limit", "จำกัดเฟรม (ปิด VSync)", new[] { 0, 30, 60, 120, 144 }, v => v == 0 ? "ไม่จำกัด" : $"{v} fps",
+                () => settings.FrameLimit, v => settings.FrameLimit = v, Changed);
+            Choice(picture, "render-scale", "ความคมภาพ 3D", new[] { 50, 60, 70, 80, 90, 100 }, v => $"{v}%",
+                () => settings.RenderScale, v => settings.RenderScale = v, Changed);
+            Choice(picture, "shadows", "เงา", new[] { Detail.Low, Detail.Medium, Detail.High }, v => v switch { Detail.Low => "ต่ำ", Detail.Medium => "กลาง", _ => "สูง" },
+                () => settings.Shadows, v => settings.Shadows = v, Changed);
+            Choice(picture, "anti-aliasing", "ลบรอยหยัก", new[] { Smoothing.Off, Smoothing.Low, Smoothing.High }, v => v switch { Smoothing.Off => "ปิด", Smoothing.Low => "ต่ำ", _ => "สูง" },
+                () => settings.AntiAliasing, v => settings.AntiAliasing = v, Changed);
+            Choice(picture, "bloom", "แสงฟุ้ง", Switch, OnOff, () => settings.Bloom, v => settings.Bloom = v, Changed);
+
+            var sound = Add(columns, "column");
+            Text(sound, "เสียงและเมาส์", "column-title");
+            void Volume(string label, Bus bus) => Slider(sound, label, 0, 100, settings[bus], v => settings[bus] = v);
+            Volume("เพลง", Bus.Music);
+            Volume("เสียงเอฟเฟกต์", Bus.Sfx);
+            Volume("บรรยากาศ", Bus.Ambience);
+            Volume("เสียงตัวละคร", Bus.Voice);
+            Volume("เสียงเมนู", Bus.Ui);
+            Slider(sound, "ความไวเมาส์", GameSettings.LeastMouse, GameSettings.MostMouse, settings.MouseSpeed, v => settings.MouseSpeed = v);
+
             NewButton(panel, "กลับ", () => ResumeRequested?.Invoke());
             _toTitle = NewButton(panel, "กลับหน้าแรก", () => TitleRequested?.Invoke());
+        }
+
+        static readonly bool[] Switch = { false, true };
+
+        static string OnOff(bool on) => on ? "เปิด" : "ปิด";
+
+        static Vector2Int[] Resolutions()
+        {
+            var sizes = new List<Vector2Int> { Vector2Int.zero };
+            foreach (var resolution in Screen.resolutions)
+            {
+                var size = new Vector2Int(resolution.width, resolution.height);
+                if (size.y >= 720 && !sizes.Contains(size)) sizes.Add(size);
+            }
+            return sizes.ToArray();
         }
 
         Button _toTitle;
@@ -559,11 +601,34 @@ namespace MemoryWeaver.Game
             return button;
         }
 
-        static void Slider(VisualElement parent, string label, float value, Action<float> changed)
+        /// <summary>A row that steps through its options. A value from the file that is not among them stays until a step.</summary>
+        void Choice<T>(VisualElement parent, string id, string label, T[] options, Func<T, string> describe, Func<T> read, Action<T> write, Action changed)
         {
-            var slider = new Slider(label, 0, 1) { value = value };
+            var row = Add(parent, "choice-row");
+            row.name = id;
+            Text(row, label, "choice-row-label");
+            Label value = null;
+            void Step(int by)
+            {
+                int at = Array.IndexOf(options, read());
+                write(options[at < 0 ? 0 : (at + by + options.Length) % options.Length]);
+                value.text = describe(read());
+                changed();
+            }
+            NewButton(row, "<", () => Step(-1)).AddToClassList("step");
+            value = Text(row, describe(read()), "choice-row-value");
+            NewButton(row, ">", () => Step(1)).AddToClassList("step");
+        }
+
+        void Slider(VisualElement parent, string label, int least, int most, int value, Action<int> changed)
+        {
+            var slider = new SliderInt(label, least, most) { value = value };
             slider.AddToClassList("slider");
-            slider.RegisterValueChangedCallback(e => changed(e.newValue));
+            slider.RegisterValueChangedCallback(e =>
+            {
+                changed(e.newValue);
+                SettingsChanged?.Invoke();
+            });
             parent.Add(slider);
         }
     }

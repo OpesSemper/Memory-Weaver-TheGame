@@ -31,6 +31,8 @@ namespace MemoryWeaver.Game
 
         readonly Dictionary<string, string> _labels = new();
         GameInput _input;
+        GameSettings _settings;
+        RenderBudget _picture;
         StoryRunner _runner;
         StorySave _lastChoice;
         string _place, _playerName;
@@ -81,7 +83,11 @@ namespace MemoryWeaver.Game
             enemy.Initialise(encounter);
             companion.Initialise(encounter);
             cameraRig.Initialise(_input, player.Mover);
-            hud.Initialise(_input, sound);
+            _settings = GameSettings.Load();
+            _picture = FindAnyObjectByType<RenderBudget>();
+            ApplySettings();
+            if (!RenderBudget.HasDisplayArguments) RenderBudget.ApplyDisplay(_settings);
+            hud.Initialise(_input, sound, _settings);
             creation.Initialise(hud, stage, player, companion, cameraRig, sound);
             companion.Mover.IgnoreCollisionWith(player.Mover);
             companion.Mover.IgnoreCollisionWith(enemy.Mover);
@@ -90,6 +96,8 @@ namespace MemoryWeaver.Game
             hud.ResumeRequested += () => SetPaused(false);
             hud.TitleRequested += Reload;
             hud.QuitRequested += Application.Quit;
+            hud.SettingsChanged += ApplySettings;
+            hud.DisplayChanged += () => RenderBudget.ApplyDisplay(_settings);
             _feedback = gameObject.AddComponent<FightFeedback>();
             _feedback.Initialise(player, enemy, companion, encounter, cameraRig, sound, effects, hud);
 
@@ -97,8 +105,16 @@ namespace MemoryWeaver.Game
             PlaceTitle();
         }
 
+        void ApplySettings()
+        {
+            _picture.Apply(_settings);
+            foreach (Bus bus in System.Enum.GetValues(typeof(Bus))) sound.SetVolume(bus, _settings[bus] / 100f);
+            _input.Sensitivity = _settings.MouseSpeed / 100f;
+        }
+
         void OnDestroy()
         {
+            _settings?.Save();
             _input?.Dispose();
             AudioListener.volume = AudioDirector.Loudness;
         }
@@ -120,6 +136,7 @@ namespace MemoryWeaver.Game
         {
             _feedback.EndSlow();
             hud.ShowPause(paused, _atTitle);
+            if (!paused) _settings.Save();
             Time.timeScale = paused ? 0 : 1;
             AudioListener.pause = false;
         }
