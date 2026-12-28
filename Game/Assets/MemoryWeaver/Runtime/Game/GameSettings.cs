@@ -42,9 +42,9 @@ namespace MemoryWeaver.Game
             set => _volumes[(int)bus] = Mathf.Clamp(value, 0, 100);
         }
 
-        /// <summary>The Editor keeps a file of its own, so tests never touch the player's.</summary>
+        /// <summary>Next to the game, where the player finds it. The Editor keeps a file of its own, so tests never touch the player's.</summary>
         public static string FilePath =>
-            Path.Combine(Application.isEditor ? Application.temporaryCachePath : Application.persistentDataPath, "gamesetting.ini");
+            Path.Combine(Application.isEditor ? Application.temporaryCachePath : Path.GetDirectoryName(Application.dataPath), "gamesetting.ini");
 
         /// <summary>Reads the file, and writes one with the defaults when there is none.</summary>
         public static GameSettings Load()

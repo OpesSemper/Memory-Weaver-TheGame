@@ -7,8 +7,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ### Added
 - Picture settings in the menu: resolution, full screen or window, VSync, frame limit, sharpness of the 3D
   picture, shadows, anti-aliasing and bloom. They apply at once.
-- Settings are kept in `gamesetting.ini`, in the same folder as the saved character. The game writes the file on
-  the first start, and a text editor can change it. A wrong value falls back to its default.
+- Settings are kept in `gamesetting.ini`, next to the game's .exe. The game writes the file on the first start,
+  and a text editor can change it. A wrong value falls back to its default.
 
 ### Changed
 - Running into a loose sack costs speed instead of stopping the runner dead. Behind the load, a run slows to a
