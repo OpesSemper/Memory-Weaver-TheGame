@@ -133,13 +133,13 @@ namespace MemoryWeaver.Game
 
         /// <param name="facing">Rotation of every <see cref="Joint"/> relative to this object. The legs only use it for the hips.</param>
         /// <param name="hips">Position of the hips relative to this object.</param>
-        public void Apply(Quaternion[] facing, Vector3 hips, in FootTarget right, in FootTarget left)
+        /// <param name="tip">Degrees that the pelvis tips forward under the spine: see <see cref="PelvisTip"/>.</param>
+        public void Apply(Quaternion[] facing, Vector3 hips, in FootTarget right, in FootTarget left, float tip = 0)
         {
             var legs = Legs;
             Quaternion F(Joint joint) => facing[(int)joint];
             this[Bone.Hips].position = transform.TransformPoint(hips);
-            Quaternion pelvis = F(Joint.Hips);
-            if (flesh.HasShoulders) pelvis *= Quaternion.AngleAxis(PelvisTip(pelvis, hips, right, left), Vector3.right);
+            Quaternion pelvis = F(Joint.Hips) * Quaternion.AngleAxis(tip, Vector3.right);
             Turn(Bone.Hips, pelvis);
             Turn(Bone.Spine, Quaternion.Slerp(pelvis, F(Joint.Chest), 0.5f));
             Turn(Bone.Chest, F(Joint.Chest));
@@ -172,8 +172,10 @@ namespace MemoryWeaver.Game
         }
 
         /// <summary>A hip lets the thigh go only a little way back. For the rest of a long step the pelvis tips forward.</summary>
-        float PelvisTip(Quaternion pelvis, Vector3 hips, in FootTarget right, in FootTarget left)
+        public float PelvisTip(Quaternion[] facing, Vector3 hips, in FootTarget right, in FootTarget left)
         {
+            if (!flesh.HasShoulders) return 0;
+            Quaternion pelvis = facing[(int)Joint.Hips];
             float Back(in Leg leg, in FootTarget target)
             {
                 Vector3 thigh = Quaternion.Inverse(pelvis) * Bend(leg, hips + pelvis * leg.joint, target).upper;

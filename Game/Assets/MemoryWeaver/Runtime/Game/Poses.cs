@@ -43,17 +43,24 @@ namespace MemoryWeaver.Game
         public static PoseKey[] Attack(uint step, AttackConfig timing)
         {
             float start = timing.startup * Tick, end = (timing.startup + timing.active) * Tick, total = timing.Total * Tick;
-            return step switch
+            var keys = step switch
             {
-                0 => Keys((0, SlashRightHigh), (start * 0.62f, SlashRightHigh), (end, SlashLeftLow), (end + 0.09f, SlashLeftLow), (total, Guard)),
+                0 => Keys((0, SlashRightHigh), (start * 0.62f, LaidBack), (end, SlashLeftLow), (end + 0.09f, SlashLeftLow), (total, Guard)),
                 1 => Keys((0, SlashLeftLow), (start * 0.62f, SlashLeftBack), (end, SlashRightRise), (end + 0.09f, SlashRightRise), (total, Guard)),
                 _ => Keys((0, Overhead), (start * 0.78f, Overhead), (end, Cleave), (end + 0.17f, Cleave), (total, Guard)),
             };
+            return Stroke(keys, 2);
         }
 
         static readonly Pose SlashRightHigh = new(Hip(-0.04f, -0.12f, -0.06f),
             (Hips, 0, 44, 0), (Chest, 4, 34, 0), (Head, 0, -52, 0),
             (ArmR, -98, 62, 0), (ForeR, -44, 0, 0), (HandR, 10, 40, 0), (ArmL, -50, -34, -10), (ForeL, -40, 0, 0),
+            (LegR, 24, 0, 12), (ShinR, 30, 0, 0), (LegL, -26, 0, -8), (ShinL, 26, 0, 0));
+
+        // The blade lies back while the hips turn, so it cuts at the height of a body.
+        static readonly Pose LaidBack = new(Hip(-0.04f, -0.12f, -0.06f),
+            (Hips, 0, 44, 0), (Chest, 4, 34, 0), (Head, 0, -52, 0),
+            (ArmR, -78, 62, 0), (ForeR, -32, 0, 0), (HandR, 30, 40, 0), (ArmL, -50, -34, -10), (ForeL, -40, 0, 0),
             (LegR, 24, 0, 12), (ShinR, 30, 0, 0), (LegL, -26, 0, -8), (ShinL, 26, 0, 0));
 
         static readonly Pose SlashLeftLow = new(Hip(0.05f, -0.17f, 0.16f),
@@ -73,13 +80,13 @@ namespace MemoryWeaver.Game
 
         static readonly Pose Overhead = new(Hip(0, 0.02f, -0.05f),
             (Hips, 0, 16, 0), (Chest, -20, 10, 0), (Head, 14, -20, 0),
-            (ArmR, -186, 10, 0), (ForeR, -46, 0, 0), (HandR, 10, 0, 0), (ArmL, -176, -14, 0), (ForeL, -52, 0, 0),
+            (ArmR, -156, 10, 0), (ForeR, -76, 0, 0), (HandR, 10, 0, 0), (ArmL, -150, -14, 0), (ForeL, -78, 0, 0),
             (LegR, 20, 0, 8), (ShinR, 22, 0, 0), (LegL, -36, 0, -6), (ShinL, 60, 0, 0));
 
         static readonly Pose Cleave = new(Hip(0, -0.30f, 0.24f),
             (Hips, 10, -6, 0), (Chest, 40, -4, 0), (Head, -34, 6, 0),
             (ArmR, -46, -8, 0), (ForeR, -8, 0, 0), (HandR, 58, 0, 0), (ArmL, -44, 16, 0), (ForeL, -18, 0, 0),
-            (LegR, 40, 0, 10), (ShinR, 34, 0, 0), (LegL, -76, 0, -6), (ShinL, 74, 0, 0));
+            (LegR, 36, 0, 10), (ShinR, 38, 0, 0), (LegL, -76, 0, -6), (ShinL, 74, 0, 0));
 
         public static PoseKey[] Dodge(float seconds, bool isBackStep = false) => isBackStep
             ? Keys((0, HopBack), (seconds * 0.5f, HopBack), (seconds * 0.72f, Settle), (seconds, Guard))
@@ -96,7 +103,7 @@ namespace MemoryWeaver.Game
 
         static readonly Pose Slip = new(Hip(0, -0.36f, 0.10f),
             (Chest, 44, 0, -10), (Head, -34, 0, 8), (ArmR, 34, 0, 26), (ForeR, -24, 0, 0), (HandR, 40, 0, 0),
-            (ArmL, -40, 0, -20), (ForeL, -70, 0, 0), (LegR, 44, 0, 8), (ShinR, 46, 0, 0), (LegL, -72, 0, -6), (ShinL, 84, 0, 0));
+            (ArmL, -40, 0, -20), (ForeL, -70, 0, 0), (LegR, 36, 0, 8), (ShinR, 54, 0, 0), (LegL, -72, 0, -6), (ShinL, 84, 0, 0));
 
         public static PoseKey[] Parry(float window, float total) => Keys((0, Block), (window, Block), (window + 0.08f, Lowered), (total, Guard));
 
@@ -157,7 +164,7 @@ namespace MemoryWeaver.Game
         // The enemy
 
         public static readonly PoseKey[] SwipeWindup = Keys((0, Looming), (0.34f, SwipeBack()), (0.6f, SwipeBack()));
-        public static readonly PoseKey[] Swipe = Keys((0, SwipeBack()), (0.12f, SwipeOut()), (0.34f, SwipeOut()), (0.75f, Looming));
+        public static readonly PoseKey[] Swipe = Stroke(Keys((0, SwipeBack()), (0.12f, SwipeOut()), (0.34f, SwipeOut()), (0.75f, Looming)), 1);
 
         static Pose SwipeBack() => new(Hip(0, -0.16f, -0.10f),
             (Hips, 0, 26, 0), (Chest, 4, 40, 0), (Head, 0, -48, 12), (ArmR, -96, 86, 0), (ForeR, -30, 0, 0), (ArmL, -30, 0, -24), (ForeL, -40, 0, 0),
@@ -202,8 +209,15 @@ namespace MemoryWeaver.Game
         public static readonly PoseKey[] Leap = Keys((0, Crouch()), (0.4f, Crouch()), (0.55f, Rise()), (1.6f, Rise()));
 
         static Pose Rise() => new(Hip(0, 0, 0),
-            (Chest, -10, 0, 0), (Head, -24, 0, 0), (ArmR, -172, 0, 8), (ForeR, -4, 0, 0), (ArmL, -172, 0, -8), (ForeL, -4, 0, 0),
+            (Chest, -10, 0, 0), (Head, -24, 0, 0), (ArmR, -162, 0, 10), (ForeR, -14, 0, 0), (ArmL, -162, 0, -10), (ForeL, -14, 0, 0),
             (LegR, 12, 0, 4), (ShinR, 14, 0, 0), (LegL, 30, 0, -4), (ShinL, 44, 0, 0));
+
+        /// <summary>Makes the way to one key a blow.</summary>
+        static PoseKey[] Stroke(PoseKey[] keys, int at)
+        {
+            keys[at] = new PoseKey(keys[at].Time, keys[at].Pose, true);
+            return keys;
+        }
 
         static PoseKey[] Keys(params (float time, Pose pose)[] keys)
         {

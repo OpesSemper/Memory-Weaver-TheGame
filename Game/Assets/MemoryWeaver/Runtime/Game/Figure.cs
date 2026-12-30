@@ -47,11 +47,14 @@ namespace MemoryWeaver.Game
     {
         public readonly float Time;
         public readonly Pose Pose;
+        /// <summary>The way to this key is a blow that runs from the hips to the hand.</summary>
+        public readonly bool IsStroke;
 
-        public PoseKey(float time, Pose pose)
+        public PoseKey(float time, Pose pose, bool isStroke = false)
         {
             Time = time;
             Pose = pose;
+            IsStroke = isStroke;
         }
     }
 
@@ -63,20 +66,25 @@ namespace MemoryWeaver.Game
     /// </summary>
     public sealed class Figure : MonoBehaviour
     {
-        /// <summary>How a joint follows its goal: swings per second, how soon it settles, and how early it starts in an action.</summary>
+        /// <summary>
+        /// How a joint follows its goal: swings per second, how soon it settles, how early it starts in an action, and its
+        /// own part of a stroke, as shares of it. The hips lead and the hand comes last, as in a throw, and the blade
+        /// still arrives on the tick of the rules.
+        /// </summary>
         readonly struct Follow
         {
-            public readonly float Frequency, Damping, Lead;
-            public Follow(float frequency, float damping, float lead) => (Frequency, Damping, Lead) = (frequency, damping, lead);
+            public readonly float Frequency, Damping, Lead, From, To;
+            public Follow(float frequency, float damping, float lead, float from, float to) =>
+                (Frequency, Damping, Lead, From, To) = (frequency, damping, lead, from, to);
         }
 
-        // In the order of Joint. Legs only aim the knees here, so theirs are plain.
+        // In the order of Joint. Legs only aim the knees here, so theirs are plain, and keep to the hips so that feet do not slide.
         static readonly Follow[] Follows =
         {
-            new(8.5f, 0.85f, 0.040f), new(8, 0.8f, 0.030f), new(6.5f, 0.85f, 0.030f),
-            new(8, 0.74f, 0.024f), new(7.5f, 0.68f, 0.016f), new(7.5f, 0.62f, 0.008f),
-            new(7, 0.72f, 0.020f), new(6.5f, 0.66f, 0.010f), new(6.5f, 0.62f, 0.004f),
-            new(9, 1, 0.03f), new(9, 1, 0.03f), new(9, 1, 0.03f), new(9, 1, 0.03f),
+            new(8.5f, 0.85f, 0.040f, -0.2f, 0.75f), new(8, 0.8f, 0.030f, 0, 0.8f), new(6.5f, 0.85f, 0.030f, 0, 0.8f),
+            new(8, 0.74f, 0.024f, 0.2f, 0.95f), new(7.5f, 0.68f, 0.016f, 0.3f, 0.95f), new(7.5f, 0.62f, 0.008f, 0.45f, 1),
+            new(7, 0.72f, 0.020f, 0.2f, 0.95f), new(6.5f, 0.66f, 0.010f, 0.3f, 0.95f), new(6.5f, 0.62f, 0.004f, 0.45f, 1),
+            new(9, 1, 0.03f, -0.2f, 0.75f), new(9, 1, 0.03f, -0.2f, 0.75f), new(9, 1, 0.03f, -0.2f, 0.75f), new(9, 1, 0.03f, -0.2f, 0.75f),
         };
 
         // Muscles are loose at rest and tight in an action.
@@ -103,7 +111,7 @@ namespace MemoryWeaver.Game
         MaterialPropertyBlock _block;
         PoseKey[] _action;
         Vector3 _hips, _hipsSpeed, _velocity, _lag, _lagSpeed, _look, _lookSpeed, _rightKnee = Vector3.forward, _leftKnee = Vector3.forward;
-        float _actionTime, _airborne, _walk, _run, _clock, _tension = 1, _loosened, _effort, _yaw, _yawSpeed, _ceiling = 9, _seed, _vanish, _flash;
+        float _actionTime, _airborne, _walk, _run, _clock, _tension = 1, _loosened, _effort, _yaw, _yawSpeed, _ceiling = 9, _tip, _seed, _vanish, _flash;
         bool _holdLast, _actionMovesLegs, _snapFeet = true, _snapAll = true;
 
         static readonly int VanishId = Shader.PropertyToID("_Vanish");
@@ -351,24 +359,35 @@ namespace MemoryWeaver.Game
             for (int i = 0; i < _target.Length; i++)
             {
                 // The hips start a move and the hand ends it.
-                var (a, b, t) = Between(_actionTime + Follows[i].Lead);
+                var (a, b, t) = Between(_actionTime + Follows[i].Lead, Follows[i]);
                 if (!a.Used[i] && !b.Used[i]) continue;
                 Quaternion from = a.Used[i] ? a.Rotations[i] : _target[i], to = b.Used[i] ? b.Rotations[i] : _target[i];
                 _target[i] = Quaternion.SlerpUnclamped(from, to, t);
             }
-            var (start, end, share) = Between(_actionTime + 0.04f);
+            var (start, end, share) = Between(_actionTime + 0.04f, Follows[(int)Joint.Hips]);
             hips = Vector3.LerpUnclamped(start.HipOffset, end.HipOffset, share);
         }
 
-        (Pose from, Pose to, float share) Between(float time)
+        /// <summary>When a joint reaches a key. Its part of a stroke starts and ends at times of its own.</summary>
+        float TimeOf(int key, in Follow joint)
+        {
+            float time = _action[key].Time;
+            if (_action[key].IsStroke) return Mathf.Lerp(_action[key - 1].Time, time, joint.To);
+            if (key + 1 < _action.Length && _action[key + 1].IsStroke) return Mathf.LerpUnclamped(time, _action[key + 1].Time, joint.From);
+            // Held for as long as the whole body holds it.
+            if (key > 0 && _action[key - 1].IsStroke && _action[key - 1].Pose == _action[key].Pose) return time - _action[key - 1].Time + TimeOf(key - 1, joint);
+            return time;
+        }
+
+        (Pose from, Pose to, float share) Between(float time, in Follow joint)
         {
             time = Mathf.Min(time, _action[^1].Time);
             int next = 1;
-            while (next < _action.Length - 1 && _action[next].Time < time) next++;
+            while (next < _action.Length - 1 && TimeOf(next, joint) < time) next++;
             PoseKey a = _action[next - 1], b = _action[next];
             // Nothing alive stops dead in a held pose: it goes on a little, slower and slower.
-            if (next > 1 && a.Pose == b.Pose) return (_action[next - 2].Pose, b.Pose, 1 + 0.09f * (1 - Mathf.Exp(-5 * (time - a.Time))));
-            return (a.Pose, b.Pose, Ease.InOut(Mathf.InverseLerp(a.Time, b.Time, time)));
+            if (next > 1 && a.Pose == b.Pose) return (_action[next - 2].Pose, b.Pose, 1 + 0.09f * (1 - Mathf.Exp(-5 * (time - TimeOf(next - 1, joint)))));
+            return (a.Pose, b.Pose, Ease.InOut(Mathf.InverseLerp(TimeOf(next - 1, joint), TimeOf(next, joint), time)));
         }
 
         /// <summary>Leans into a start, back into a stop and inward in a turn.</summary>
@@ -467,7 +486,9 @@ namespace MemoryWeaver.Game
             _ceiling = ceiling < _ceiling || _snapAll ? Mathf.Max(lowest, ceiling) : Mathf.Lerp(_ceiling, Mathf.Min(ceiling, _ceiling + 0.3f), Ease.Damp(16, dt));
             Vector3 hips = _hips;
             hips.y = Mathf.Min(hips.y, _ceiling);
-            body.Apply(_facing, hips, right, left);
+            float tip = body.PelvisTip(_facing, hips, right, left);
+            _tip = _snapAll ? tip : Mathf.Lerp(_tip, tip, Ease.Damp(12, dt));
+            body.Apply(_facing, hips, right, left, _tip);
 
             _sway.Step(body, dt, _snapAll);
             _block ??= new MaterialPropertyBlock();
