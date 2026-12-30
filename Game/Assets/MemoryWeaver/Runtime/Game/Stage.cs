@@ -17,9 +17,11 @@ namespace MemoryWeaver.Game
             public Color ambientSky, ambientEquator, ambientGround;
             public Color fog;
             public float fogDensity;
-            public Color skyTop, skyMiddle, skyHorizon, cloud, cloudShade;
-            public float clouds, stars, moons;
-            public float lanternIntensity, beamIntensity, fillIntensity;
+            [Tooltip("The colour of far things, and of the thin layer on the ground. Alpha is how much.")]
+            public Color mist, lowMist;
+            public Color skyTop, skyMiddle, skyHorizon, cloud, cloudShade, cloudRim;
+            public float clouds, glow, stars, moons;
+            public float lanternIntensity, windowIntensity, beamIntensity, fillIntensity;
         }
 
         [SerializeField] Light sun;
@@ -27,6 +29,7 @@ namespace MemoryWeaver.Game
         [SerializeField] Look evening = new();
         [SerializeField] Look night = new();
         [SerializeField] Light[] lanterns = Array.Empty<Light>();
+        [SerializeField] Light[] windows = Array.Empty<Light>();
         [SerializeField] LineRenderer[] floorThreads = Array.Empty<LineRenderer>();
         [SerializeField] GameObject doorBlock;
         [SerializeField] Light moonBeam;
@@ -56,7 +59,7 @@ namespace MemoryWeaver.Game
         Material _sky;
         float _threads, _lanternBase;
 
-        public void Bind(Light sunLight, Material skyMaterial, Look eveningLook, Look nightLook, Light[] lanternLights,
+        public void Bind(Light sunLight, Material skyMaterial, Look eveningLook, Look nightLook, Light[] lanternLights, Light[] windowLights,
             LineRenderer[] threads, GameObject door, Light beam, Light arenaFill)
         {
             sun = sunLight;
@@ -64,6 +67,7 @@ namespace MemoryWeaver.Game
             evening = eveningLook;
             night = nightLook;
             lanterns = lanternLights;
+            windows = windowLights;
             floorThreads = threads;
             doorBlock = door;
             moonBeam = beam;
@@ -91,16 +95,22 @@ namespace MemoryWeaver.Game
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = look.fog;
             RenderSettings.fogDensity = look.fogDensity;
+            Shader.SetGlobalVector("_MistColor", look.mist.linear);
+            Shader.SetGlobalVector("_LowMistColor", look.lowMist.linear);
             RenderSettings.skybox = _sky;
             _sky.SetColor("_TopColor", look.skyTop);
             _sky.SetColor("_MiddleColor", look.skyMiddle);
             _sky.SetColor("_HorizonColor", look.skyHorizon);
             _sky.SetColor("_CloudColor", look.cloud);
             _sky.SetColor("_CloudShade", look.cloudShade);
+            _sky.SetColor("_CloudRim", look.cloudRim);
+            _sky.SetVector("_Toward", -sun.transform.forward);
             _sky.SetFloat("_CloudAmount", look.clouds);
+            _sky.SetFloat("_Glow", look.glow);
             _sky.SetFloat("_Stars", look.stars);
             _sky.SetFloat("_Moons", look.moons);
             _lanternBase = look.lanternIntensity;
+            foreach (var window in windows) window.intensity = look.windowIntensity;
             moonBeam.intensity = look.beamIntensity;
             fill.intensity = look.fillIntensity;
             moonBeam.enabled = fill.enabled = isNight;

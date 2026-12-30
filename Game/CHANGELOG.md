@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- A village made in Blender: timber houses, layered pines, fence, paved path, hills, red rocks, and grass that
+  bends in the wind and under feet.
+- A sky with clouds lit toward the moon or the sun, mist, window light, dust in the air and contact shade.
+- Shoulders and muscles that move with the joints for every human and human-like character, with a new Eren model.
+- Slashes start in the hips; the hand follows 80 to 98 ms later.
 - Picture settings in the menu: resolution, full screen or window, VSync, frame limit, sharpness of the 3D
   picture, shadows, anti-aliasing and bloom. They apply at once.
 - Settings are kept in `gamesetting.ini`, next to the game's .exe. The game writes the file on the first start,

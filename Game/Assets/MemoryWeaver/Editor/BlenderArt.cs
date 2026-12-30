@@ -13,6 +13,7 @@ namespace MemoryWeaver.EditorTools
     sealed class BlenderArt
     {
         const string Characters = "Assets/MemoryWeaver/Art/Characters/", Granary = "Assets/MemoryWeaver/Art/Granary/";
+        const string Village = "Assets/MemoryWeaver/Art/Village/";
         const string Textures = "Assets/MemoryWeaver/Art/Textures/", Materials = "Assets/MemoryWeaver/Art/Materials";
         /// <summary>The enemy stays on the developer's machine, like the story. The scene holds a stand-in for it.</summary>
         const string LocalEnemy = "Assets/Local/Art/CH_Enemy.fbx", LocalMaterials = "Assets/Local/Art", LocalPrefab = "Assets/Local/Resources/" + EnemyResource + ".prefab";
@@ -300,6 +301,63 @@ namespace MemoryWeaver.EditorTools
             model.transform.SetLocalPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
             foreach (var part in model.GetComponentsInChildren<Renderer>()) part.sharedMaterials = part.sharedMaterials.Select(m => Lit(m.name)).ToArray();
             return model;
+        }
+
+        /// <summary>Places a model from Tools/Blender/village.</summary>
+        /// <param name="fine">Share of the screen's height above which the detailed version is shown, if there are two.</param>
+        public GameObject VillagePart(string name, Transform parent, Vector3 at = default, float yaw = 0, float scale = 1, float fine = 0.25f)
+        {
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(Village + name + ".fbx"), parent);
+            model.transform.SetLocalPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
+            model.transform.localScale = Vector3.one * scale;
+            foreach (var part in model.GetComponentsInChildren<Renderer>()) part.sharedMaterials = part.sharedMaterials.Select(m => VillageMaterial(m.name)).ToArray();
+            if (model.TryGetComponent(out LODGroup group))
+            {
+                var levels = group.GetLODs();
+                levels[0].screenRelativeTransitionHeight = fine;
+                levels[1].screenRelativeTransitionHeight = 0.01f;
+                group.SetLODs(levels);
+            }
+            return model;
+        }
+
+        public static TextAsset VillagePlaces(string name) => AssetDatabase.LoadAssetAtPath<TextAsset>(Village + name + ".bytes");
+
+        public Material VillageMaterial(string name)
+        {
+            name = name.Replace("M_", "");
+            var (color, texture, outline) = name["Village_".Length..] switch
+            {
+                "Wood" => (Color.white, "T_Granary_Beam_D", 1.5f),
+                "Bark" => (Rgb(170, 160, 165), "T_Granary_Beam_D", 0f),
+                "Plaster" => (Rgb(199, 189, 178), null, 1.5f),
+                "Roof" => (Rgb(220, 222, 230), "T_Granary_Roof_D", 1.5f),
+                "Stone" => (Rgb(128, 131, 146), null, 1.5f),
+                "Path" => (Rgb(126, 128, 134), null, 0f),
+                "RedRock" => (Rgb(108, 62, 55), null, 1.5f),
+                "Window" => (Palette.Amber, null, 0f),
+                "Pine" => (Palette.Pine, null, 0f),
+                "Ground" or "Grass" => (Rgb(69, 99, 84), null, 0f),
+                _ => throw new InvalidOperationException("No colour for " + name),
+            };
+            bool isLand = name is "Village_Ground" or "Village_Grass";
+            var material = _toon.Toon(name, color, outline, texture == null ? null : Texture(texture), name == "Village_Window" ? Palette.Amber * 1.2f : null);
+            if (isLand || name == "Village_Path")
+            {
+                // Flat ground is seen at a low angle, which the rim light would take for an edge.
+                material.SetFloat("_RimStrength", 0);
+                material.SetFloat("_Ambient", 1.7f);
+            }
+            // Stones have no picture of their own, so the shader roughens them.
+            material.SetFloat("_Grain", name is "Village_Stone" or "Village_Path" or "Village_RedRock" ? 0.8f : 0);
+            if (name == "Village_Grass") material.SetFloat("_Contact", 0.4f);
+            if (name is "Village_Pine" or "Village_Grass") material.SetFloat("_Cull", (float)CullMode.Off);
+            material.SetFloat("_Land", name == "Village_Ground" ? 1 : name == "Village_Grass" ? 2 : 0);
+            CoreUtils.SetKeyword(material, "_LAND_GROUND", name == "Village_Ground");
+            CoreUtils.SetKeyword(material, "_LAND_GRASS", name == "Village_Grass");
+            material.SetFloat("_Pieces", isLand ? 0 : 1);
+            CoreUtils.SetKeyword(material, "_PIECES", !isLand);
+            return material;
         }
 
         /// <param name="name">The name of the material in the Blender file.</param>

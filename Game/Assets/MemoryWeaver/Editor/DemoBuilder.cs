@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using MemoryWeaver.Game;
 using Unity.Cinemachine;
 using UnityEditor;
@@ -40,6 +41,7 @@ namespace MemoryWeaver.EditorTools
             readonly BlenderArt _models = new();
             readonly List<Light> _lanterns = new();
             readonly List<Light> _moonlight = new();
+            readonly List<Light> _windows = new();
             Material _wood, _glow;
             Transform _world;
 
@@ -58,6 +60,8 @@ namespace MemoryWeaver.EditorTools
                 var villager = BuildVillager(out var tag);
                 var rig = BuildCamera(stage);
                 BuildPostProcessing();
+                Child<Grass>(_world, "Grass").Bind(BlenderArt.VillagePlaces("Grass"), _models.VillageMaterial("M_Village_Grass"),
+                    new[] { player.GetComponent<Mover>(), enemy.GetComponent<Mover>(), companion.GetComponent<Mover>(), villager });
 
                 var systems = new GameObject("Systems").transform;
                 var encounter = Child<Encounter>(systems, "Encounter");
@@ -189,65 +193,41 @@ namespace MemoryWeaver.EditorTools
             void BuildVillage()
             {
                 var village = Group("Village", _world);
-                Material grass = _art.Toon("Grass", Palette.Grass, 0), path = _art.Toon("Path", Palette.Path, 0);
-                foreach (var ground in new[] { grass, path })
-                {
-                    // Flat ground is seen at a low angle, which the rim light would take for an edge.
-                    ground.SetFloat("_RimStrength", 0);
-                    ground.SetFloat("_Ambient", 1.7f);
-                }
-                Material pine = _art.Toon("Pine", Palette.Pine), stone = _art.Toon("Stone", Palette.Stone);
-                Material plaster = _art.Toon("Plaster", new Color(0.78f, 0.74f, 0.70f)), roof = _art.Toon("Roof", Palette.Indigo);
-                Material window = _art.Toon("Window", Palette.Amber, 1.5f, emission: Palette.Amber * 1.1f);
-
-                // The island ends in cloud, so the ground is a round shelf.
-                var island = _art.Frustum("Island", 38, 38, 1, 64);
-                _art.Part(island, village, new Vector3(0, -1.36f, 8), Vector3.one, grass);
+                _models.VillagePart("SM_Island", village).GetComponentInChildren<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
                 Floor(village, Surface.Dirt, new Vector3(0, -0.86f, 8), new Vector3(80, 1, 80));
                 // A few millimetres above the earth, under the path stones.
                 Floor(village, Surface.Stone, new Vector3(0, -0.405f, 19), new Vector3(3.2f, 0.1f, 18.6f));
-                var slab = _art.Frustum("PathStone", 0.5f, 0.47f, 0.05f, 9);
-                var random = new System.Random(4);
-                float R(float min, float max) => min + (float)random.NextDouble() * (max - min);
-                for (int i = 0; i < 54; i++)
-                    _art.Part(slab, village, new Vector3(R(-1.3f, 1.3f), -0.37f, 9.6f + i * 0.34f), new Vector3(R(0.9f, 1.7f), 1, R(0.8f, 1.3f)), path, new Vector3(0, R(0, 360), 0));
+                foreach (string part in new[] { "SM_Flagstones", "SM_Fence", "SM_Pebbles", "SM_RedRocks" }) _models.VillagePart(part, village);
                 // A ramp from the ground up to the floor of the granary.
                 _art.Part(PrimitiveType.Cube, village, new Vector3(0, -0.19f, 10.1f), new Vector3(3.3f, 0.12f, 1.9f), _models.Lit("M_Granary_Floor"), new Vector3(10.5f, 0, 0));
                 Floor(village, Surface.Wood, new Vector3(0, -0.21f, 10.1f), new Vector3(3.3f, 0.12f, 2.1f), new Vector3(10.5f, 0, 0));
 
                 Bench(village);
                 foreach (var (x, z, yaw, scale) in new[] { (-15f, 13f, 60f, 1.05f), (15.5f, 10f, -70f, 1.2f), (13f, 25f, -125f, 0.95f), (-13.5f, 27f, 130f, 1.1f) })
-                    House(village, new Vector3(x, -0.36f, z), yaw, scale, plaster, roof, stone, window);
-                for (int i = 0; i < 46; i++)
                 {
-                    float angle = R(0, 360), distance = R(20.5f, 35);
-                    var at = new Vector3(Mathf.Sin(angle * Mathf.Deg2Rad) * distance, -0.36f, 8 + Mathf.Cos(angle * Mathf.Deg2Rad) * distance);
-                    if (Mathf.Abs(at.x) < 4 && at.z > 0) continue;
-                    // Room for the glade where the player's character takes shape, and for its camera.
-                    var glade = at - new Vector3(19.5f, 0, -7);
-                    if (new Vector2(glade.x, glade.z).magnitude < 5.5f) continue;
-                    Pine(village, at, R(0.8f, 1.5f), pine);
-                }
-                foreach (float side in new[] { -1f, 1f })
-                    for (int i = 0; i < 8; i++)
+                    var house = _models.VillagePart("SM_House", village, new Vector3(x, -0.36f, z), yaw, scale, 0.22f).transform;
+                    foreach (float side in new[] { -1.9f, 1.9f })
                     {
-                        var at = new Vector3(side * 8.6f, 0, 10.5f + i * 2);
-                        _art.Part(_art.Frustum("Post", 0.08f, 0.07f, 1.05f, 8), village, at + Vector3.down * 0.4f, Vector3.one, _wood);
-                        if (i == 7) continue;
-                        _art.Part(PrimitiveType.Cube, village, at + new Vector3(0, 0.42f, 1), new Vector3(0.06f, 0.10f, 2), _wood);
-                        _art.Part(PrimitiveType.Cube, village, at + new Vector3(0, 0.10f, 1), new Vector3(0.06f, 0.10f, 2), _wood);
+                        var light = Child<Light>(house, "Window Light");
+                        light.transform.localPosition = new Vector3(side, 1.5f, 3.9f);
+                        light.type = LightType.Point;
+                        light.range = 4.5f;
+                        light.color = new Color(1, 0.72f, 0.40f);
+                        _windows.Add(light);
                     }
-
-                // Red rocks behind the glade.
-                Material redRock = _art.Toon("RedRock", new Color(0.44f, 0.23f, 0.20f));
-                foreach (var (x, z, size) in new[] { (10.6f, -16.5f, 1.9f), (13.2f, -18.2f, 2.6f), (17.4f, -18.6f, 1.6f), (19.6f, -17.6f, 1.1f), (9.4f, -13.4f, 1.1f) })
-                    _art.Part(_art.Frustum("Rock", 0.9f, 0.5f, 1.2f, 7), village, new Vector3(x, -0.5f, z), new Vector3(size, size * R(0.8f, 1.2f), size * 0.9f), redRock, new Vector3(R(-7, 7), R(0, 360), R(-7, 7)));
+                }
+                var pines = MemoryMarshal.Cast<byte, float>(BlenderArt.VillagePlaces("Pines").bytes);
+                for (int i = 0; i < pines.Length; i += 5)
+                    _models.VillagePart("SM_Pine" + i / 5 % 4, village, new Vector3(pines[i], pines[i + 1], pines[i + 2]), pines[i + 3], pines[i + 4], 0.30f);
 
                 // Invisible limits. The camera ignores this layer.
                 foreach (float side in new[] { -1f, 1f }) Limit(village, new Vector3(side * 8.4f, 2, 17), new Vector3(0.4f, 6, 18));
                 Limit(village, new Vector3(0, 2, 25.5f), new Vector3(18, 6, 0.4f));
                 Limit(village, new Vector3(-7.5f, 2, 9.2f), new Vector3(3, 6, 0.4f));
                 Limit(village, new Vector3(7.5f, 2, 9.2f), new Vector3(3, 6, 0.4f));
+
+                foreach (float x in new[] { -2.35f, 2.35f }) Motes(village, new Vector3(x, 2.2f, 10.3f), new Vector3(2.4f, 2.2f, 1.6f), 7, Palette.Amber.WithAlpha(0.8f));
+                Motes(village, new Vector3(0, 1.6f, 18), new Vector3(18, 3.6f, 16), 45, new Color(0.55f, 0.66f, 0.90f, 0.22f));
             }
 
             void Bench(Transform parent)
@@ -257,34 +237,36 @@ namespace MemoryWeaver.EditorTools
                 Wall(parent, new Vector3(-4, -0.1f, 10.95f), new Vector3(1.8f, 0.5f, 0.14f));
             }
 
-            void House(Transform parent, Vector3 at, float yaw, float scale, Material wall, Material roof, Material stone, Material window)
+            /// <summary>Specks in the air. They show where a lamp lights them and stay faint in the moonlight.</summary>
+            void Motes(Transform parent, Vector3 at, Vector3 size, float rate, Color color)
             {
-                var house = Group("House", parent);
-                house.localPosition = at;
-                house.localRotation = Quaternion.Euler(0, yaw, 0);
-                house.localScale = Vector3.one * scale;
-                _art.Part(PrimitiveType.Cube, house, new Vector3(0, 0.3f, 0), new Vector3(6.3f, 0.6f, 5.3f), stone);
-                _art.Part(PrimitiveType.Cube, house, new Vector3(0, 1.9f, 0), new Vector3(6, 3, 5), wall);
-                var cap = _art.Frustum("HouseRoof", 0.7071f, 0.18f, 1, 4);
-                _art.Part(cap, house, new Vector3(0, 3.3f, 0), new Vector3(7.4f, 2.7f, 6.3f), roof, new Vector3(0, 0, 0));
-                _art.Part(PrimitiveType.Cube, house, new Vector3(1.6f, 5.4f, 0.4f), new Vector3(0.7f, 1.9f, 0.7f), stone);
-                _art.Part(PrimitiveType.Cube, house, new Vector3(0, 1.65f, 2.52f), new Vector3(1.1f, 2.1f, 0.12f), _wood);
-                foreach (float x in new[] { -1.9f, 1.9f })
-                {
-                    _art.Part(PrimitiveType.Cube, house, new Vector3(x, 2.1f, 2.52f), new Vector3(1.15f, 1.15f, 0.08f), _wood);
-                    _art.Part(PrimitiveType.Cube, house, new Vector3(x, 2.1f, 2.57f), new Vector3(0.92f, 0.92f, 0.05f), window);
-                    _art.Part(PrimitiveType.Cube, house, new Vector3(x, 2.1f, 2.60f), new Vector3(0.07f, 0.92f, 0.05f), _wood);
-                }
-            }
-
-            void Pine(Transform parent, Vector3 at, float scale, Material needles)
-            {
-                var pine = Group("Pine", parent);
-                pine.localPosition = at;
-                pine.localScale = Vector3.one * scale;
-                _art.Part(_art.Frustum("Trunk", 0.24f, 0.16f, 1.6f, 8), pine, Vector3.zero, Vector3.one, _wood);
-                for (int i = 0; i < 4; i++)
-                    _art.Part(_art.Frustum("Needles" + i, 1.9f - i * 0.4f, 0.28f - i * 0.08f, 1.9f, 12), pine, new Vector3(0, 1.1f + i * 1.15f, 0), Vector3.one, needles, new Vector3(0, i * 37, 0));
+                var motes = Child<ParticleSystem>(parent, "Motes");
+                motes.transform.localPosition = at;
+                var main = motes.main;
+                main.prewarm = true;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(6, 11);
+                main.startSpeed = 0;
+                main.startSize = new ParticleSystem.MinMaxCurve(0.010f, 0.026f);
+                main.startColor = color;
+                main.maxParticles = 600;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                var emission = motes.emission;
+                emission.rateOverTime = rate;
+                var shape = motes.shape;
+                shape.shapeType = ParticleSystemShapeType.Box;
+                shape.scale = size;
+                var drift = motes.noise;
+                drift.enabled = true;
+                drift.strength = 0.10f;
+                drift.frequency = 0.35f;
+                var fade = motes.colorOverLifetime;
+                fade.enabled = true;
+                var gradient = new Gradient();
+                gradient.SetKeys(new[] { new GradientColorKey(Color.white, 0) }, new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(1, 0.25f), new GradientAlphaKey(1, 0.7f), new GradientAlphaKey(0, 1) });
+                fade.color = gradient;
+                var picture = motes.GetComponent<ParticleSystemRenderer>();
+                picture.sharedMaterial = Glow("GlowParticle", Color.white, 1, true);
+                picture.shadowCastingMode = ShadowCastingMode.Off;
             }
 
             Stage BuildStage()
@@ -296,6 +278,11 @@ namespace MemoryWeaver.EditorTools
                 sun.shadowStrength = 1;
 
                 var sky = Asset(StandIn + "/M_Sky.mat", () => new Material(Shader.Find("MemoryWeaver/Sky")));
+                // The white moon is where the moonlight comes from.
+                Vector3 moon = Quaternion.Euler(MoonAngles) * Vector3.back;
+                sky.SetVector("_MoonA", moon + new Vector3(0.03f, 0.045f, 0));
+                sky.SetVector("_MoonB", moon + new Vector3(-0.17f, 0.10f, 0));
+                EditorUtility.SetDirty(sky);
                 var door = Group("Door", _world);
                 Wall(door, new Vector3(0, 1.6f, 9), new Vector3(3.2f, 3.2f, 0.3f));
                 Model("SM_Granary_Door", door, Vector3.zero, 0);
@@ -306,15 +293,18 @@ namespace MemoryWeaver.EditorTools
                     ambientSky = new Color(0.60f, 0.56f, 0.74f), ambientEquator = new Color(0.60f, 0.50f, 0.58f), ambientGround = new Color(0.34f, 0.32f, 0.42f),
                     fog = new Color(0.86f, 0.62f, 0.56f), fogDensity = 0.010f,
                     skyTop = new Color(0.20f, 0.27f, 0.48f), skyMiddle = new Color(0.72f, 0.52f, 0.60f), skyHorizon = new Color(1.0f, 0.72f, 0.46f),
-                    cloud = new Color(1.0f, 0.84f, 0.74f), cloudShade = new Color(0.55f, 0.43f, 0.60f), clouds = 0.55f, stars = 0.1f, moons = 0.25f, lanternIntensity = 0.7f,
+                    cloud = new Color(0.86f, 0.62f, 0.62f), cloudShade = new Color(0.55f, 0.43f, 0.60f), cloudRim = new Color(1.0f, 0.90f, 0.76f), clouds = 0.75f, glow = 0.25f, stars = 0.1f, moons = 0.25f,
+                    mist = new Color(0.86f, 0.62f, 0.60f, 0.55f), lowMist = new Color(0.95f, 0.76f, 0.66f, 0.18f), lanternIntensity = 0.7f, windowIntensity = 0.25f,
                 };
                 var night = new Stage.Look
                 {
-                    sunAngles = MoonAngles, sun = new Color(0.56f, 0.68f, 1.0f), sunIntensity = 0.85f,
-                    ambientSky = new Color(0.40f, 0.47f, 0.76f), ambientEquator = new Color(0.34f, 0.37f, 0.60f), ambientGround = new Color(0.24f, 0.24f, 0.40f),
-                    fog = new Color(0.12f, 0.16f, 0.30f), fogDensity = 0.014f,
-                    skyTop = new Color(0.05f, 0.07f, 0.17f), skyMiddle = new Color(0.12f, 0.17f, 0.34f), skyHorizon = new Color(0.27f, 0.34f, 0.54f),
-                    cloud = new Color(0.40f, 0.48f, 0.70f), cloudShade = new Color(0.15f, 0.19f, 0.36f), clouds = 0.45f, stars = 1, moons = 1, lanternIntensity = 2.6f, beamIntensity = 110f, fillIntensity = 1.5f,
+                    sunAngles = MoonAngles, sun = new Color(0.52f, 0.65f, 1.0f), sunIntensity = 0.60f,
+                    ambientSky = new Color(0.32f, 0.38f, 0.65f), ambientEquator = new Color(0.27f, 0.30f, 0.51f), ambientGround = new Color(0.19f, 0.20f, 0.34f),
+                    fog = new Color(0.19f, 0.28f, 0.47f), fogDensity = 0.012f,
+                    skyTop = new Color(0.045f, 0.065f, 0.17f), skyMiddle = new Color(0.08f, 0.13f, 0.29f), skyHorizon = new Color(0.24f, 0.33f, 0.54f),
+                    cloud = new Color(0.17f, 0.22f, 0.39f), cloudShade = new Color(0.085f, 0.11f, 0.23f), cloudRim = new Color(0.55f, 0.66f, 0.88f), clouds = 0.9f, glow = 1, stars = 1, moons = 1,
+                    mist = new Color(0.19f, 0.28f, 0.47f, 0.75f), lowMist = new Color(0.31f, 0.42f, 0.64f, 0.65f),
+                    lanternIntensity = 2.6f, windowIntensity = 1.0f, beamIntensity = 110f, fillIntensity = 1.5f,
                 };
 
                 var threads = new List<LineRenderer>();
@@ -334,7 +324,7 @@ namespace MemoryWeaver.EditorTools
                     line.enabled = false;
                     threads.Add(line);
                 }
-                stage.Bind(sun, sky, evening, night, _lanterns.ToArray(), threads.ToArray(), door.gameObject, _moonlight[0], _moonlight[1]);
+                stage.Bind(sun, sky, evening, night, _lanterns.ToArray(), _windows.ToArray(), threads.ToArray(), door.gameObject, _moonlight[0], _moonlight[1]);
 
                 Transform Mark(string name, float x, float y, float z, float yaw)
                 {
@@ -495,15 +485,26 @@ namespace MemoryWeaver.EditorTools
                     return effect;
                 }
                 var bloom = Effect<Bloom>();
-                bloom.threshold.value = 0.95f;
-                bloom.intensity.value = 0.75f;
-                bloom.scatter.value = 0.62f;
+                bloom.threshold.value = 0.85f;
+                bloom.intensity.value = 0.9f;
+                bloom.scatter.value = 0.68f;
                 Effect<Tonemapping>().mode.value = TonemappingMode.None;
                 var grade = Effect<ColorAdjustments>();
-                grade.contrast.value = 8;
+                grade.contrast.value = 12;
                 grade.saturation.value = 10;
+                // Shadows lean to indigo and lights to amber. The middle keeps its colour.
+                var tones = Effect<ShadowsMidtonesHighlights>();
+                tones.shadows.value = new Vector4(0.93f, 0.97f, 1.10f, 0);
+                tones.midtones.value = new Vector4(1, 1, 1, 0);
+                tones.highlights.value = new Vector4(1.04f, 1.01f, 0.95f, 0);
+                // The far village softens a little.
+                var lens = Effect<DepthOfField>();
+                lens.mode.value = DepthOfFieldMode.Gaussian;
+                lens.gaussianStart.value = 34;
+                lens.gaussianEnd.value = 74;
+                lens.gaussianMaxRadius.value = 0.8f;
                 var vignette = Effect<Vignette>();
-                vignette.intensity.value = 0.22f;
+                vignette.intensity.value = 0.28f;
                 vignette.smoothness.value = 0.5f;
                 var volume = Child<Volume>(_world, "Post Processing");
                 volume.isGlobal = true;

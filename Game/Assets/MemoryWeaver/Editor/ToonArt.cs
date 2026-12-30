@@ -29,16 +29,20 @@ namespace MemoryWeaver.EditorTools
             }
             material.SetColor("_BaseColor", color);
             material.SetFloat("_OutlineWidth", outline);
-            if (map) material.SetTexture("_BaseMap", map);
+            material.SetTexture("_BaseMap", map);
             if (emission.HasValue) material.SetColor("_EmissionColor", emission.Value);
             if (shade is { } tint)
             {
                 material.SetColor("_ShadeColor", tint);
                 material.SetColor("_DeepShadeColor", tint * new Color(0.88f, 0.86f, 0.92f));
-                material.SetFloat("_Ambient", 2.2f);
+                material.SetFloat("_Ambient", 2.9f);
                 material.SetFloat("_LightLimit", 1.05f);
                 material.SetFloat("_RimStrength", 0.12f);
+                // Contact shade is made for walls and ground; on a painted face it looks like dirt.
+                material.SetFloat("_Contact", 0);
             }
+            // Without a line, its pass would still be drawn.
+            material.SetShaderPassEnabled("SRPDefaultUnlit", outline > 0);
             material.enableInstancing = true;
             EditorUtility.SetDirty(material);
             return _materials[name] = material;
