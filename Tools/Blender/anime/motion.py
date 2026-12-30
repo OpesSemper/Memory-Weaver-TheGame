@@ -166,8 +166,11 @@ class Mover:
                 v.z -= low
         for s in "LR":
             lift = max(0.0, place["Foot_" + s].z - self.foot)
-            f = turned["Shin_" + s] @ Vector((0, -1, 0))
-            yaw = math.atan2(f.x, -f.y) if f.xy.length > .25 else 0.0
+            shin = turned["Shin_" + s]
+            front, across = shin @ Vector((0, -1, 0)), shin @ Vector((1, 0, 0))
+            yaw, level = math.atan2(across.y, across.x), smooth(((shin @ Vector((0, 0, 1))).z - .25) / .35)
+            # the shin's front says where the toes point, until a bent knee lifts the shin level and its front would point backward
+            yaw += level * math.remainder(math.atan2(front.x, -front.y) - yaw, math.tau)
             down = math.radians(62) * smooth(lift / .40)      # toes trail when the foot is off the floor
             G["Foot_" + s] = Matrix.Rotation(yaw, 3, "Z") @ Matrix.Rotation(down, 3, "X") @ self.rest["Foot_" + s]
         return G, offset
