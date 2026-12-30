@@ -3,7 +3,8 @@
 Poses use the game's own convention (Game/Assets/MemoryWeaver/Runtime/Game/Poses.cs): thirteen joints, Unity Euler
 angles, limbs that hang straight down at zero. That way a pose tuned in the game can be pasted here and the other way
 round. This module adds what the coded poses leave out: feet that stay flat and on the floor, a bending spine and neck,
-collar bones and shoulder blades that rise with the arms, and a pelvis that tips when a leg goes further back than a hip can.
+collar bones and shoulder blades that rise with the arms, a pelvis that tips when a leg goes further back than a hip can, and
+muscles that swell and stretch.
 """
 import math
 import os
@@ -28,7 +29,8 @@ def smooth(t):
 
 # ---------------------------------------------------------------- skeleton
 def skeleton(name, spine, limbs):
-    """spine: (bone, parent, head, tail). limbs: (bone, parent, head, tail) of the left side (+X); the right is mirrored."""
+    """spine: (bone, parent, head, tail). limbs: (bone, parent, head, tail) of the left side (+X); the right is mirrored.
+    Muscles have a fifth value, the way they thicken, which becomes the bone's Z axis."""
     arm = bpy.data.armatures.new(name)
     ob = bpy.data.objects.new(name, arm)
     bpy.context.scene.collection.objects.link(ob)
@@ -37,11 +39,13 @@ def skeleton(name, spine, limbs):
     paired = {l[0] for l in limbs}
     spec = list(spine)
     for side, m in (("_L", 1), ("_R", -1)):
-        for n, p, h, t in limbs:
-            spec.append((n + side, p + side if p in paired else p, (h[0] * m, h[1], h[2]), (t[0] * m, t[1], t[2])))
-    for n, p, h, t in spec:
+        for n, p, *vs in limbs:
+            spec.append((n + side, p + side if p in paired else p, *((v[0] * m, v[1], v[2]) for v in vs)))
+    for n, p, h, t, *out in spec:
         b = arm.edit_bones.new(n)
         b.head, b.tail = h, t
+        if out:
+            b.align_roll(Vector(out[0]))
         b.parent = arm.edit_bones[p] if p else None
     bpy.ops.object.mode_set(mode="OBJECT")
     return ob
@@ -114,10 +118,15 @@ def keyed(base, *keys):
     return at
 
 
+FLIP = Matrix.Diagonal((-1, 1, 1, 1))
+
+
 class Mover:
     """Turns poses into bone keys on one skeleton."""
 
-    def __init__(self, rig, arms_down=.75, foot=.10, knee=.065, reach=1.0):
+    def __init__(self, rig, arms_down=.75, foot=.10, knee=.065, reach=1.0, muscles=None, grown=1.0):
+        """muscles: those the rig was built with. grown: how much the rig was scaled after that."""
+        self.muscles, self.grown = muscles, grown
         self.rig, self.foot, self.knee, self.reach = rig, foot, knee, reach
         self.bones = rig.data.bones
         self.rest = {b.name: b.matrix_local.to_3x3() for b in self.bones}
@@ -214,6 +223,40 @@ class Mover:
             if b.parent is None:
                 pb.location = self.rest[b.name].transposed() @ offset
                 pb.keyframe_insert("location", frame=frame)
+        if self.muscles:
+            self.flex(G, offset, frame, last)
+
+    def turns(self, G, offset):
+        """Matrix of every bone from its place at rest to its place in the pose."""
+        place = self.positions(G, offset)
+        return {n: Matrix.Translation(place[n]) @ (m @ self.rest[n].transposed()).to_4x4() @ Matrix.Translation(-self.head[n]) for n, m in G.items()}
+
+    def beside(self, turns, s):
+        """Those of one side as the muscles take them: for a left side, at the size the muscles were made in."""
+        near = {}
+        for n, m in turns.items():
+            if n[-2:] in ("_L", "_R") and n[-1] != s:
+                continue
+            m = FLIP @ m @ FLIP if s == "R" else m.copy()
+            m.translation /= self.grown
+            near[n.removesuffix("_" + s)] = m
+        return near
+
+    def flex(self, G, offset, frame, last):
+        """Keys the muscle bones: place, turn, length and thickness, all from where the other bones are."""
+        turns = self.turns(G, offset)
+        for s in "LR":
+            for g, m in self.muscles.move(self.beside(turns, s)).items():
+                m.translation *= self.grown
+                m, pb = FLIP @ m @ FLIP if s == "R" else m, self.rig.pose.bones[g + "_" + s]
+                at = pb.bone.matrix_local
+                pb.location, q, pb.scale = (at.inverted() @ turns[pb.bone.parent.name].inverted() @ m @ at).decompose()
+                if pb.name in last and last[pb.name].dot(q) < 0:
+                    q.negate()
+                last[pb.name] = q.copy()
+                pb.rotation_mode, pb.rotation_quaternion = "QUATERNION", q
+                for what in ("location", "rotation_quaternion", "scale"):
+                    pb.keyframe_insert(what, frame=frame)
 
     def clip(self, name, frames, at, grounded=True, loop=False, drop=9.0):
         """at(time in seconds) gives a pose. A loop repeats its first pose on the last frame."""

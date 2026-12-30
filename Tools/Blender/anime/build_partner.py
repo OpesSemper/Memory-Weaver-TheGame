@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import anatomy  # noqa: E402
 import build_eren as be  # noqa: E402
 import mw_anime as mw  # noqa: E402
+from muscles import Muscles  # noqa: E402
 from paint_partner import FIXED, SKIN  # noqa: E402
 from upper_body import UpperBody  # noqa: E402
 
@@ -303,12 +304,21 @@ TRUNK = [(.98, .138, .102, .010, 2.2), (1.060, .119, .087, .010, 2.2), (1.150, .
          (1.370, .110, .078, .016, 2.1), (1.410, .080, .061, .021, 2.0), (1.440, .064, .055, .024, 2.0), (1.470, .057, .050, .024, 2.0)]
 ARM = [(0, .0350), (.12, .0375), (.28, .0390), (.48, .0372), (.56, .0366), (.66, .0375), (.80, .0360), (1, .0348), (1.1, .0348)]
 CELL = .013                                         # size of the coat's squares
-_upper = {}
+_upper, _flesh = {}, {}
+LEGS = Vector((.076, .012, .900)), Vector((.093, .006, .500)), Vector((.104, .014, .100))       # hip, knee and ankle
 
 
 def joints(kind):
     """Shoulder, elbow and wrist of the skeleton that wears this body. A and B share one, between the two."""
     return tuple(t["V"] if kind == "V" else t["A"].lerp(t["B"], .5) for t in (SHOULDER, ELBOW, WRIST))
+
+
+def flesh(kind):
+    """The muscles in the rig that wears this body. A and B share one rig, so they share these too."""
+    kind = "V" if kind == "V" else "A"
+    if kind not in _flesh:
+        _flesh[kind] = Muscles(anatomy.Shoulder(*joints(kind), HEIGHT), LEGS, HEIGHT, girth=GIRTH[kind] if kind == "V" else 1)
+    return _flesh[kind]
 
 
 def upper(kind):
@@ -319,7 +329,7 @@ def upper(kind):
         for z, w, d, y, e in TRUNK:
             neck = mw.smooth((z - 1.36) / .08)
             cuts.append((z, w * (g + (1 - g) * neck), d * (1 + (g - 1) * .7 * (1 - neck)), y, e))
-        _upper[kind] = UpperBody(cuts, [(t, r * (1 + (g - 1) * .8)) for t, r in ARM], anatomy.Shoulder(*joints(kind), HEIGHT), arm_axis(kind), g)
+        _upper[kind] = UpperBody(cuts, [(t, r * (1 + (g - 1) * .8)) for t, r in ARM], anatomy.Shoulder(*joints(kind), HEIGHT), arm_axis(kind), g, flesh(kind))
     return _upper[kind]
 
 
@@ -400,6 +410,20 @@ def apron(part, kind):
             row.append(coat(kind, u, z, .0062 + .012 * mw.smooth(t * 5) + .004 * t * math.cos(i * 1.15), closed=True))
         rows.append(row)
     part.grid(rows, closed=False, flip=True, uv_fn=swatch(FIXED, "linen"))
+
+
+def hands(skin, e, w, size, grip):
+    """Both hands on their wrists. grip closes the right one, round a sword at 2.3."""
+    d0, d1 = (be.WRIST - be.ELBOW).normalized(), (w - e).normalized()
+    rot = d0.rotation_difference(d1).to_matrix()
+    for side, curl in ((1, 1.0), (-1, grip)):
+        hand = be.hand_mesh(.13, curl)
+        half = len(hand.v) // 2
+        moved = [w + rot @ (Vector(p) - be.WRIST) * size for p in hand.v[:half]]
+        c0 = len(skin.v)
+        skin.v += [(p.x * side, p.y, p.z) for p in moved]
+        skin.f += [tuple(i + c0 for i in (f if side > 0 else f[::-1])) for f in hand.f[:len(hand.f) // 2]]
+        mark(skin, c0, HAND)
 
 
 def body(kind):
@@ -505,16 +529,7 @@ def body(kind):
     # skin: neck and hands
     be.neck(skin)
     raise_up(skin, 1.10)
-    d0, d1 = (be.WRIST - be.ELBOW).normalized(), (w - e).normalized()
-    rot = d0.rotation_difference(d1).to_matrix()
-    for side, curl in ((1, 1.0), (-1, 1.0 if worker else 2.3)):     # the right hand closes round the sword
-        hand = be.hand_mesh(.13, curl)
-        half = len(hand.v) // 2
-        moved = [w + rot @ (Vector(p) - be.WRIST) * (1.12 * (1 + (g - 1) * .5)) for p in hand.v[:half]]
-        c0 = len(skin.v)
-        skin.v += [(p.x * side, p.y, p.z) for p in moved]
-        skin.f += [tuple(i + c0 for i in (f if side > 0 else f[::-1])) for f in hand.f[:len(hand.f) // 2]]
-        mark(skin, c0, HAND)
+    hands(skin, e, w, 1.12 * (1 + (g - 1) * .5), 1.0 if worker else 2.3)
     skin.uv = [[swatch(SKIN, "skin")(None)] * len(f) for f in skin.f]
     return {"Skin": skin}, {"ClothMain": main, "ClothTrim": trim, "Fixed": fixed}
 

@@ -7,6 +7,7 @@ import os
 import sys
 
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -15,7 +16,10 @@ import build_partner as bp  # noqa: E402
 import clips  # noqa: E402
 import export_partner as ep  # noqa: E402
 import motion  # noqa: E402
+import muscle_view  # noqa: E402
+import muscles  # noqa: E402
 
+WRAPPED = {"Pectoral", "Latissimus"}        # they lie round the rib cage; ours run straight, so an arm far across or straight up overstates them
 wrong = []
 
 
@@ -61,14 +65,21 @@ def body(name, kind, height, make):
         elbow, top = (s["UpperArm"] @ E).z, ep.BASE
         check(.02 < rise < .07, f"{name}: arm straight up, {way}: the shoulder rises {rise * 100:.1f} cm")
         check(abs(elbow - top) < .10, f"{name}: arm straight up, {way}: elbow {100 * (elbow - top):+.1f} cm from the top of the head")
-    rig = motion.skeleton("RIG_" + name, ep.SPINE, [*shoulder.bones(), *ep.LIMBS[-3:]])
+    rig = motion.skeleton("RIG_" + name, ep.SPINE, ep.limbs(kind))
     rig.data.transform(Matrix.Scale(height / ep.BASE, 4))
-    mover, most = motion.Mover(rig, foot=.10 * height / ep.BASE, knee=.065 * height / ep.BASE), {}
+    mover, most = motion.Mover(rig, foot=.10 * height / ep.BASE, knee=.065 * height / ep.BASE, muscles=bp.flesh(kind), grown=height / ep.BASE), {}
     mover.clip = lambda clip, frames, at, *a, **k: watch(mover, most, clip, frames, at)
     make(mover)
     for joint, limit in {**anatomy.LIMITS, "behind": anatomy.BEHIND}.items():
         value, where = most[joint]
         check(value <= limit + .5, f"{name}: {joint} at most {value:.0f} of {limit}, in {where}")
+    for g in muscles.GROUPS:
+        (low, a), (high, b) = most["short", g], most["long", g]
+        text = f"{name}: {g} from {-low:.2f} of its length at rest, in {a}, to {high:.2f}, in {b}"
+        if g in WRAPPED:
+            print("note ", text, "(shown no further than", muscles.SHORTEST, "to", muscles.LONGEST, ")")
+        else:
+            check(-low >= muscles.SHORTEST - .08 and high <= muscles.LONGEST + .1, text)
 
 
 def watch(mover, most, clip, frames, at):
@@ -76,6 +87,15 @@ def watch(mover, most, clip, frames, at):
         for (joint, s), x in joints(mover, at(f / motion.FPS)).items():
             if x > most.get(joint, (-999,))[0]:
                 most[joint] = x, f"{clip} frame {f} {s}"
+        G, offset = mover.solve(at(f / motion.FPS))
+        turns = mover.turns(G, offset)
+        for s in "LR":
+            now = mover.beside(turns, s)
+            for m in mover.muscles.all:
+                r = m.length(now) / m.rest
+                for key, x in (("short", -r), ("long", r)):
+                    if x > most.get((key, m.group), (-999,))[0]:
+                        most[key, m.group] = x, f"{clip} frame {f} {s}"
 
 
 def rhythm():
@@ -101,10 +121,44 @@ def shares():
     check(top["Clavicle"] + top["Scapula"] > .8, "shares give the slope of the shoulder to the girdle")
 
 
+def flesh():
+    """Muscles against measured ones: how far they shorten, and that they never gain or lose volume."""
+    them, arm = bp.flesh("A"), anatomy.Shoulder(*bp.joints("A"), ep.BASE)
+    lead, axis = them.leads(), (arm.e - arm.s).cross(Vector((0, -1, 0))).normalized()
+
+    def bent(degrees):
+        d = (arm.w - arm.e).rotation_difference(arm.e - arm.s).to_matrix()              # from straight, not from the soft bend at rest
+        return {"Forearm": Matrix.Translation(arm.e) @ (Matrix.Rotation(math.radians(degrees), 3, axis) @ d).to_4x4() @ Matrix.Translation(-arm.e)}
+    # Murray et al. 2000: the biceps' long head shortens by 56 % of 12.8 cm over 100 degrees, the triceps' by 28 % of 12.7 cm over 90
+    for group, a, b, real in (("Biceps", 20, 120, -7.2), ("Triceps", 30, 120, 3.6)):
+        got = 100 * (lead[group].length(bent(b)) - lead[group].length(bent(a)))
+        check(abs(got - real) < 1.2, f"{group}: {got:+.1f} cm from {a} to {b} degrees at the elbow (measured about {real:+.1f})")
+    off = max(np.abs(np.array(m) - np.eye(4)).max() for m in them.move({}).values())
+    check(off < 1e-5, "at rest no muscle moves its skin")
+    for m in them.all:
+        for turns in ({}, bent(120), arm.raised(150, 0)):
+            rows, ratio = muscle_view.belly(m, turns)
+            size = sum(volume(a, b) for a, b in zip(rows, rows[1:]))
+            if turns:
+                worst = max(worst, abs(size / still - 1))
+            else:
+                still, worst = size, 0
+        if m.lead:
+            check(worst < .12, f"{m.group}: volume within {worst * 100:.0f} % in every pose")
+
+
+def volume(a, b):
+    """Between two rings of a belly."""
+    a, b = np.array(a), np.array(b)
+    area = lambda r: np.linalg.norm(sum(np.cross(p, q) for p, q in zip(r - r.mean(0), np.roll(r - r.mean(0), -1, 0)))) / 2      # noqa: E731
+    return (area(a) + area(b)) / 2 * np.linalg.norm(a.mean(0) - b.mean(0))
+
+
 if __name__ == "__main__":
     bpy.ops.wm.read_factory_settings(use_empty=True)
     rhythm()
     shares()
+    flesh()
     body("Partner", "A", 1.72, clips.partner)
     body("Villager", "V", 1.76, clips.villager)
     print("ANATOMY", "WRONG " + str(len(wrong)) if wrong else "OK")

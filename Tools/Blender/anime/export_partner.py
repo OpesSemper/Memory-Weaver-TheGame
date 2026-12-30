@@ -14,16 +14,23 @@ import anatomy  # noqa: E402
 import build_partner as bp  # noqa: E402
 import clips  # noqa: E402
 import motion  # noqa: E402
+import muscles  # noqa: E402
 import mw_anime as mw  # noqa: E402
 from motion import ramp  # noqa: E402
 
 BASE = bp.HEIGHT                            # height of the model as built, hair included
 TALL = 1.72 / BASE
-S, E, W = bp.joints("A")
+W = bp.joints("A")[2]
 SPINE = [("Hips", None, (0, .012, .930), (0, .012, 1.030)), ("Spine", "Hips", (0, .012, 1.030), (0, .010, 1.180)), ("Chest", "Spine", (0, .010, 1.180), (0, .022, 1.430)),
          ("Neck", "Chest", (0, .022, 1.430), (0, .020, 1.500)), ("Head", "Neck", (0, .020, 1.500), (0, .012, 1.700))]
-HIP, KNEE, ANKLE = Vector((.076, .012, .900)), Vector((.093, .006, .500)), Vector((.104, .014, .100))
-LIMBS = [*anatomy.Shoulder(S, E, W, BASE).bones(), ("Thigh", "Hips", HIP, KNEE), ("Shin", "Thigh", KNEE, ANKLE), ("Foot", "Shin", ANKLE, Vector((.128, -.100, .020)))]
+HIP, KNEE, ANKLE = bp.LEGS
+LEGS = [("Thigh", "Hips", HIP, KNEE), ("Shin", "Thigh", KNEE, ANKLE), ("Foot", "Shin", ANKLE, Vector((.128, -.100, .020)))]
+GRIP = .7                                   # trousers lie closer to the muscles than a coat
+
+
+def limbs(kind):
+    """Every bone of the left side for a body of this kind, muscles last."""
+    return [*anatomy.Shoulder(*bp.joints(kind), BASE).bones(), *LEGS, *bp.flesh(kind).bones()]
 
 
 def weights(o, co, zone):
@@ -59,8 +66,9 @@ def weights(o, co, zone):
 
 def make(**kw):
     root, obs = bp.build(**kw)
-    rig = motion.skeleton("RIG_Partner", SPINE, LIMBS)
-    motion.bind(rig, obs, weights)
+    kind = kw.get("bodies", "A")[0]
+    rig = motion.skeleton("RIG_Partner", SPINE, limbs(kind))
+    motion.bind(rig, obs, muscles.gripped(weights, bp.flesh(kind), GRIP, lambda o, zone: zone == bp.LEG))
     grow = Matrix.Scale(TALL, 4)            # the game's partner is 1.72 m
     for o in (*obs, *(c for o in obs for c in o.children), rig):
         o.data.transform(grow)
@@ -110,7 +118,7 @@ if __name__ == "__main__":
     bpy.context.scene.render.fps = motion.FPS
     pick = a.only.split(":") if a.only else None
     root, obs, rig = make(**(dict(bodies=pick[0], faces=(pick[1],), hairs=(pick[2],)) if pick else {}))
-    m = motion.Mover(rig, foot=.10 * TALL, knee=.065 * TALL)
+    m = motion.Mover(rig, foot=.10 * TALL, knee=.065 * TALL, muscles=bp.flesh("A"), grown=TALL)
     clips.partner(m)
     sword = held_sword({"Fixed": bpy.data.materials["M_Fixed"]})
     print("TRIS", bp.tris(obs), "OBJECTS", len(obs), "ACTIONS", len(bpy.data.actions))

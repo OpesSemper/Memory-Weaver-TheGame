@@ -34,7 +34,7 @@ def table(rows, x):
 def limb(p, a, b):
     """Distance to the line a-b, and how far along it (0..1) the nearest place is."""
     a, d = np.array(a), np.array(b) - np.array(a)
-    t = np.clip((p - a) @ d / (d @ d), 0, 1)
+    t = np.clip((p - a) @ d / max(d @ d, 1e-12), 0, 1)
     return np.linalg.norm(p - a - t[:, None] * d, axis=1), t
 
 
@@ -107,3 +107,19 @@ def carve(f, lo, hi, cell):
         quads.append(np.where(out[:, None], q, q[:, ::-1]))
     q = np.concatenate(quads)
     return v, slope(f, v)[0], q[(q >= 0).all(1)]
+
+
+def whole(q, count):
+    """Which faces belong to the biggest connected piece."""
+    label = np.arange(count)
+    while True:
+        low = label[q].min(1)
+        new = label.copy()
+        for i in range(q.shape[1]):
+            np.minimum.at(new, q[:, i], low)
+        new = new[new]
+        if (new == label).all():
+            break
+        label = new
+    names, size = np.unique(label[q[:, 0]], return_counts=True)
+    return label[q[:, 0]] == names[size.argmax()]

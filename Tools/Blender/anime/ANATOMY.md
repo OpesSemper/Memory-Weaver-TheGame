@@ -1,6 +1,6 @@
 # Anatomy standard for characters
 
-For people and for every race built like people. The numbers live in `anatomy.py`; `check_anatomy.py` tests bodies and clips against them.
+For people and for every race built like people. The numbers live in `anatomy.py` (bones and joints) and `muscles.py`; `check_anatomy.py` tests bodies and clips against them.
 
 ## Why arms looked wrong
 
@@ -49,15 +49,48 @@ With both arms overhead to swing, bend the elbows. Straight arms at the limit lo
 
 `upper_body.py` lays the skin over the muscles that run from trunk to arm: trapezius (neck to shoulder), deltoid (over the joint, ending half way down the arm), pectoral (front wall of the armpit) and latissimus (back wall). It is made with the arms held out, then carried back to the rest pose. A body that already has a mesh keeps it and takes its weights from `Shoulder.share`.
 
+## Muscles
+
+A muscle is a string from bone to bone over the points it bends around.
+
+1. Tendons keep their length. The belly between them takes up the whole change when a joint moves.
+2. The volume never changes. What a belly loses in length it gains in thickness, hardly in width: thickness times 1 / length ratio.
+3. Muscles work in pairs. When the biceps shortens and swells, the triceps stretches and flattens.
+4. A muscle bulges where its belly is, not at the joint. Forearm and calf are thick near the elbow and knee and all tendon at the wrist and heel.
+
+| Group (rig bone) | Hangs on | Holds | cm3, one side |
+|---|---|---|---|
+| Pectoral | Chest | chest, three strands | 290 |
+| Latissimus | Chest | latissimus, infraspinatus, lower back* | 580 |
+| Trapezius | Clavicle | neck to shoulder blade* | 170 |
+| DeltoidMuscle | Scapula | cap of the shoulder, three heads | 380 |
+| Biceps | UpperArm | biceps, brachialis | 288 |
+| Triceps | UpperArm | triceps | 372 |
+| ForearmOut, ForearmIn | Forearm | extensors, flexors | 170, 238 |
+| Abdominal | Spine | belly*, side of the waist* | 340 |
+| Glute | Hips | gluteus maximus, medius and minimus | 1480 |
+| Quad | Thigh | front of the thigh | 1650 |
+| Hamstring | Thigh | back and inside of the thigh | 1570 |
+| Calf | Shin | gastrocnemius, soleus, shin | 1040 |
+
+For an adult of 1.70 m, between the women and the men measured. * No source found: set by eye.
+
+In the rig each group is one bone per side that lies along the belly: Y along it, Z the way it thickens. `Mover.flex` keys its place, turn and scale (1, length, 1 / length) from where the other bones are, so poses never name it. Skin near a belly takes part of its weight from that bone: `UpperBody.weights` for bodies made here, `muscles.gripped` for finished ones. `grip` is how much comes through: .85 for skin, .8 for a coat, less where it lies on the shoulder or the waist.
+
+A belly is shown between .62 and 1.45 of its length at rest. Chest and latissimus lie round the rib cage while ours run straight, so an arm far across the chest or straight up overstates them, and they stop at that limit.
+
+`build_body.py` makes the pattern body, in training clothes, with these muscles as its actual shape, and pictures of it with and without skin.
+
 ## Races built like people
 
 1. Same bones, same order, same rhythm. That is what makes a body read as built like ours.
 2. Lengths and widths are free. Give the joints to `anatomy.Shoulder` with the body's height. The quick test above then shifts: longer arms put the elbow over the head.
 3. `reach` scales how far the whole girdle travels, 1 for people. Lower is stiffer (heavy, armoured), higher is looser (climbers). In apes the socket itself points further up, which suits a climbing race.
 4. Joint limits stay human unless the design of the race says otherwise. Write the exception down with the race.
-5. Body traits of a race in the story are not decided here. They need approval first.
+5. The same muscles on the same bones. `mass` scales every volume (1 for people), `girth` the trunk, `arm` the length of the arms, with `height` for the whole. A race whose trunk is not like ours uses the muscles of the limbs only (`groups`).
+6. Body traits of a race in the story are not decided here. They need approval first.
 
-Tested on the partner (both bodies), the villager and a tall humanoid whose arms are 21% of its height above the elbow and 20% below.
+Tested on the partner (both bodies), the villager and a tall humanoid whose arms are 21% of its height above the elbow and 20% below, with .45 of a person's muscle in the limbs.
 
 ## Checks
 
@@ -65,12 +98,16 @@ Tested on the partner (both bodies), the villager and a tall humanoid whose arms
 blender -b --factory-startup --python-exit-code 1 -P check_anatomy.py
 ```
 
-Then look at pictures with the arms at 0, 90, 120 and 170, sideways and in front, from the front and the back.
+It also bends the elbow and compares the muscles with measured ones: over 100 degrees the biceps shortens by 6.9 cm (measured about 7.2), over 90 degrees the triceps lengthens by 2.8 cm (about 3.6).
+
+Then look at pictures with the arms at 0, 90, 120 and 170, sideways and in front, from the front and the back, with the elbow bent and in a squat.
 
 ## Not covered yet
 
 - Eren (`rig_eren.py`) has the old shoulders, and his arm bones are short for his height: 12% above the elbow and 12% below, against 18.7% and 14.5%. Those shares are for adults; a source for his age is still needed.
 - Twisting of the forearm, and fingers.
+- Muscles that tense without the joint moving, and flesh that shakes after a hit.
+- Eren has no muscles yet.
 
 ## Sources
 
@@ -86,3 +123,13 @@ Read 2026-12-28.
 - Arm lengths: [Contini](https://www.oandplibrary.org/al/1972_01_001.asp) (.189 and .145). Collar bone, 100 adults: [PMC5405352](https://pmc.ncbi.nlm.nih.gov/articles/PMC5405352)
 - Raised arm in drawing: [Life Drawing Academy](https://lifedrawing.academy/drawing-lessons/how-to-draw-shoulder-girdle), [front and back of the armpit](https://chestofbooks.com/arts/drawing/Anatomy/The-Armpit-The-Neck-Movements-Of-The-Neck.html)
 - Shoulders of apes: [PMC4586873](https://pmc.ncbi.nlm.nih.gov/articles/PMC4586873)
+
+Muscles, read 2026-12-30.
+
+- Volumes of the arm and shoulder, MRI of 5 women and 5 men: [Holzbaur 2007](https://mobl.wordpress.ncsu.edu/files/2018/06/Holzbaur2007b.pdf)
+- Volumes of the hip and leg, 11 women after menopause, used for the shares inside each group: [PMC7707470](https://pmc.ncbi.nlm.nih.gov/articles/PMC7707470)
+- Thigh and hip volumes, 18 active men: [PMC6858406](https://pmc.ncbi.nlm.nih.gov/articles/PMC6858406). Calf and shin, 12 young adults: [PMC3274550](https://pmc.ncbi.nlm.nih.gov/articles/PMC3274550)
+- A working muscle keeps its volume and grows in thickness, not width, tibialis anterior: [PMC4974924](https://pmc.ncbi.nlm.nih.gov/articles/PMC4974924). Elbow flexors, 11 men, thicker and narrower: [J Phys Ther Sci 2018](https://www.jstage.jst.go.jp/article/jpa2/30/4/30_4_169/_article)
+- How far the elbow muscles shorten: [Murray 2000](https://swap.stanford.edu/was/20151211033644mp_/http://nmbl.stanford.edu/publications/pdf/Murray2000.pdf)
+- Muscles as distance fields that keep their volume: [Roussellet 2018](https://users.cs.utah.edu/~ladislav/roussellet18dynamic/roussellet18dynamic.pdf)
+- Muscles in pairs, for drawing: [Creative Bloq](https://www.creativebloq.com/how-to/draw-muscles)

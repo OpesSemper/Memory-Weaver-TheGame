@@ -10,7 +10,6 @@ import bpy
 from mathutils import Matrix
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import anatomy  # noqa: E402
 import build_partner as bp  # noqa: E402
 import clips  # noqa: E402
 import export_partner as ep  # noqa: E402
@@ -29,15 +28,12 @@ if __name__ == "__main__":
     mw.TEX = os.path.abspath(a.tex)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.render.fps = motion.FPS
-    ep.S, ep.E, ep.W = bp.joints("V")
     ep.TALL = HEIGHT / ep.BASE
-    arm = anatomy.Shoulder(ep.S, ep.E, ep.W, ep.BASE).bones()
-    ep.LIMBS[:len(arm)] = arm
     root, obs, rig = ep.make(bodies="V", faces=("V",), hairs=("04",), colors=COLORS)
     rig.name = rig.data.name = "RIG_Villager"
     for o in obs:
         o.name = o.data.name = o.name.replace("PC_", "SM_Villager_").replace("_V_", "_").replace("_01_", "_").replace("_04_", "_")
-    m = motion.Mover(rig, foot=.10 * ep.TALL, knee=.065 * ep.TALL)
+    m = motion.Mover(rig, foot=.10 * ep.TALL, knee=.065 * ep.TALL, muscles=bp.flesh("V"), grown=ep.TALL)
     clips.villager(m)
     print("TRIS", bp.tris(obs), "OBJECTS", [o.name for o in obs], "ACTIONS", len(bpy.data.actions))
     if a.sheet:
