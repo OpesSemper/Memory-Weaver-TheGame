@@ -9,7 +9,7 @@ namespace MemoryWeaver.EditorTools
         const string Art = "Assets/MemoryWeaver/Art/", LocalArt = "Assets/Local/Art/";
         const string Audio = "Assets/Local/Resources/DemoAudio/";
 
-        public override uint GetVersion() => 4;
+        public override uint GetVersion() => 5;
 
         void OnPreprocessModel()
         {
@@ -50,11 +50,15 @@ namespace MemoryWeaver.EditorTools
                     if (isThread) along[i].x = Mathf.InverseLerp(0.10f, 0.40f, Vector3.Distance(at, bones[bone]));
                     // The middle of the skull is a hand above the joint of the head.
                     else if (isHair) along[i].x = Mathf.InverseLerp(0.10f, 0.25f, Vector3.Distance(at, bones[bone] + Vector3.up * 0.10f));
-                    else if (skin.bones[bone].name is "Hips" or "Spine" or "Thigh_L" or "Thigh_R") along[i].y = Mathf.InverseLerp(0.92f, 0.60f, at.y);
+                    else if (IsBelowTheBelt(skin.bones[bone].name)) along[i].y = Mathf.InverseLerp(0.92f, 0.60f, at.y);
                 }
                 mesh.SetUVs(3, along);
             }
         }
+
+        /// <summary>The hands hang beside the coat, so the height alone does not tell them apart.</summary>
+        static bool IsBelowTheBelt(string bone) =>
+            System.Array.Exists(new[] { "Hips", "Spine", "Thigh", "Abdominal", "Glute", "Quad", "Hamstring" }, name => bone.StartsWith(name));
 
         void OnPreprocessTexture()
         {

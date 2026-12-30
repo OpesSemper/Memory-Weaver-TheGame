@@ -10,15 +10,22 @@ namespace MemoryWeaver.Game
         Hips, Spine, Chest, Neck, Head,
         UpperArmR, ForearmR, HandR, UpperArmL, ForearmL, HandL,
         ThighR, ShinR, FootR, ThighL, ShinL, FootL,
+        // Only in bodies with shoulders and muscles.
+        ClavicleR, ScapulaR, DeltoidR, UpperArmRollR, ClavicleL, ScapulaL, DeltoidL, UpperArmRollL,
+        PectoralR, LatissimusR, TrapeziusR, DeltoidMuscleR, BicepsR, TricepsR, ForearmOutR, ForearmInR, AbdominalR, GluteR, QuadR, HamstringR, CalfR,
+        PectoralL, LatissimusL, TrapeziusL, DeltoidMuscleL, BicepsL, TricepsL, ForearmOutL, ForearmInL, AbdominalL, GluteL, QuadL, HamstringL, CalfL,
     }
 
     /// <summary>
-    /// The skeleton of a Blender character. Turns the thirteen joints of a <see cref="Pose"/> into seventeen bones:
-    /// the spine and neck share the bend of their neighbours, and each leg reaches for the place of its foot.
+    /// The skeleton of a Blender character. Turns the thirteen joints of a <see cref="Pose"/> into its bones: the spine and
+    /// neck share the bend of their neighbours, each leg reaches for the place of its foot, and <see cref="Flesh"/> adds
+    /// the shoulders and muscles.
     /// </summary>
     public sealed class Body : MonoBehaviour
     {
         public static readonly int BoneCount = Enum.GetValues(typeof(Bone)).Length;
+        /// <summary>The bones that every body has are the first ones.</summary>
+        public const int CoreBones = (int)Bone.FootL + 1;
 
         [Tooltip("In the order of Bone.")]
         [SerializeField] Transform[] bones;
@@ -29,6 +36,7 @@ namespace MemoryWeaver.Game
         [SerializeField] float footHeight = 0.10f, kneeHeight = 0.065f;
         [SerializeField] Renderer[] renderers;
         [SerializeField] GameObject weapon, mark;
+        [SerializeField] Flesh flesh = new();
 
         public Transform this[Bone bone] => bones[(int)bone];
         /// <summary>How a bone is turned from its place in the resting body, in the world.</summary>
@@ -40,11 +48,12 @@ namespace MemoryWeaver.Game
             .Where(part => part.sharedMesh.HasVertexAttribute(VertexAttribute.TexCoord3)).ToArray();
         SkinnedMeshRenderer[] _swaying;
         public GameObject Weapon => weapon;
+        public Flesh Flesh => flesh;
         /// <summary>A part that a wound or a cut adds. Most bodies have none.</summary>
         public GameObject Mark => mark;
 
         public void Bind(Transform[] skeleton, Quaternion[] restRotations, Vector3 hips, float foot, float knee, Renderer[] parts, GameObject heldWeapon,
-            GameObject lastingMark)
+            GameObject lastingMark, Flesh shouldersAndMuscles)
         {
             bones = skeleton;
             rest = restRotations;
@@ -54,6 +63,7 @@ namespace MemoryWeaver.Game
             renderers = parts;
             weapon = heldWeapon;
             mark = lastingMark;
+            flesh = shouldersAndMuscles;
         }
 
         /// <summary>One leg at rest: from the hips to its joint, the thigh and the shin, relative to this object.</summary>
@@ -82,7 +92,7 @@ namespace MemoryWeaver.Game
             get
             {
                 if (_legs != null) return _legs;
-                for (int i = 0; i < bones.Length; i++) bones[i].rotation = transform.rotation * rest[i];
+                for (int i = 0; i < CoreBones; i++) bones[i].rotation = transform.rotation * rest[i];
                 Vector3 At(Bone bone) => transform.InverseTransformPoint(this[bone].position);
                 Leg Measure(Bone thigh, Bone shin, Bone foot) =>
                     new() { joint = At(thigh) - At(Bone.Hips), thigh = At(shin) - At(thigh), shin = At(foot) - At(shin) };
@@ -128,22 +138,60 @@ namespace MemoryWeaver.Game
             var legs = Legs;
             Quaternion F(Joint joint) => facing[(int)joint];
             this[Bone.Hips].position = transform.TransformPoint(hips);
-            Turn(Bone.Hips, F(Joint.Hips));
-            Turn(Bone.Spine, Quaternion.Slerp(F(Joint.Hips), F(Joint.Chest), 0.5f));
+            Quaternion pelvis = F(Joint.Hips);
+            if (flesh.HasShoulders) pelvis *= Quaternion.AngleAxis(PelvisTip(pelvis, hips, right, left), Vector3.right);
+            Turn(Bone.Hips, pelvis);
+            Turn(Bone.Spine, Quaternion.Slerp(pelvis, F(Joint.Chest), 0.5f));
             Turn(Bone.Chest, F(Joint.Chest));
             Turn(Bone.Neck, Quaternion.Slerp(F(Joint.Chest), F(Joint.Head), 0.5f));
             Turn(Bone.Head, F(Joint.Head));
+            if (flesh.HasShoulders)
+            {
+                Shoulder(0, Bone.ClavicleR, F(Joint.Chest), F(Joint.ArmR));
+                Shoulder(1, Bone.ClavicleL, F(Joint.Chest), F(Joint.ArmL));
+            }
             Turn(Bone.UpperArmR, F(Joint.ArmR));
             Turn(Bone.ForearmR, F(Joint.ForeR));
             Turn(Bone.HandR, F(Joint.HandR));
             Turn(Bone.UpperArmL, F(Joint.ArmL));
             Turn(Bone.ForearmL, F(Joint.ForeL));
             Turn(Bone.HandL, F(Joint.HandL));
-            Reach(Bone.ThighR, Bone.ShinR, Bone.FootR, legs[0], hips + F(Joint.Hips) * legs[0].joint, right);
-            Reach(Bone.ThighL, Bone.ShinL, Bone.FootL, legs[1], hips + F(Joint.Hips) * legs[1].joint, left);
+            Reach(Bone.ThighR, Bone.ShinR, Bone.FootR, legs[0], hips + pelvis * legs[0].joint, right);
+            Reach(Bone.ThighL, Bone.ShinL, Bone.FootL, legs[1], hips + pelvis * legs[1].joint, left);
+            flesh.Move(bones);
+        }
+
+        /// <summary>Turns the collar bone, the shoulder blade and the flesh around the joint, which follow each other in <see cref="Bone"/>.</summary>
+        void Shoulder(int side, Bone first, Quaternion chest, Quaternion arm)
+        {
+            var (collar, blade, over, along) = flesh.Follow(side, chest, arm);
+            Turn(first, collar);
+            Turn(first + 1, blade);
+            Turn(first + 2, over);
+            Turn(first + 3, along);
+        }
+
+        /// <summary>A hip lets the thigh go only a little way back. For the rest of a long step the pelvis tips forward.</summary>
+        float PelvisTip(Quaternion pelvis, Vector3 hips, in FootTarget right, in FootTarget left)
+        {
+            float Back(in Leg leg, in FootTarget target)
+            {
+                Vector3 thigh = Quaternion.Inverse(pelvis) * Bend(leg, hips + pelvis * leg.joint, target).upper;
+                return Mathf.Atan2(-thigh.z, -thigh.y) * Mathf.Rad2Deg;
+            }
+            return Mathf.Clamp(Mathf.Max(Back(Legs[0], right), Back(Legs[1], left)) - Girdle.HipExtension, 0, Girdle.PelvisTip);
         }
 
         void Reach(Bone thigh, Bone shin, Bone foot, in Leg leg, Vector3 joint, in FootTarget target)
+        {
+            var (upper, lower, ahead) = Bend(leg, joint, target);
+            Turn(thigh, Along(leg.thigh, upper, ahead));
+            Turn(shin, Along(leg.shin, lower, ahead));
+            Turn(foot, target.facing);
+        }
+
+        /// <summary>Directions of the thigh and the shin of a leg that reaches its foot.</summary>
+        static (Vector3 upper, Vector3 lower, Vector3 ahead) Bend(in Leg leg, Vector3 joint, in FootTarget target)
         {
             float a = leg.thigh.magnitude, b = leg.shin.magnitude;
             Vector3 way = target.ankle - joint;
@@ -152,9 +200,7 @@ namespace MemoryWeaver.Game
             Vector3 ahead = Vector3.ProjectOnPlane(target.knee, way).normalized;
             float cos = Mathf.Clamp((a * a + far * far - b * b) / (2 * a * far), -1, 1);
             Vector3 upper = way * cos + ahead * Mathf.Sqrt(1 - cos * cos);
-            Turn(thigh, Along(leg.thigh, upper, ahead));
-            Turn(shin, Along(leg.shin, (way * far - upper * a) / b, ahead));
-            Turn(foot, target.facing);
+            return (upper, (way * far - upper * a) / b, ahead);
         }
 
         /// <summary>Turns a limb from its direction at rest to a new one, with its front toward the knee.</summary>

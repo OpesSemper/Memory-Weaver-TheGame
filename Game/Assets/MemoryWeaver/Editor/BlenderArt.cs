@@ -140,20 +140,23 @@ namespace MemoryWeaver.EditorTools
                 skin.localBounds = bounds;
             }
             int lost = Array.IndexOf(bones, null);
-            if (lost >= 0) throw new InvalidOperationException($"{path} has no bone {(Bone)lost}");
+            if (lost >= 0 && lost < Body.CoreBones) throw new InvalidOperationException($"{path} has no bone {(Bone)lost}");
 
             var rest = new Quaternion[Body.BoneCount];
             for (int i = 0; i < bones.Length; i++)
             {
+                if (!bones[i]) continue;
                 bones[i].SetPositionAndRotation(model.transform.TransformPoint(poses[i].GetColumn(3)), model.transform.rotation * poses[i].rotation);
                 rest[i] = poses[i].rotation;
             }
+            var arms = new List<Flesh.Shoulder>();
             foreach (var (upper, fore, hand) in new[] { (Bone.UpperArmR, Bone.ForearmR, Bone.HandR), (Bone.UpperArmL, Bone.ForearmL, Bone.HandL) })
             {
                 // Poses count from arms that hang down; the models rest with the arms a little out.
                 Vector3 At(Bone bone) => poses[(int)bone].GetColumn(3);
                 Quaternion Down(Bone from, Bone to) =>
                     Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(At(to) - At(from), Vector3.down), fit.ArmsDown);
+                arms.Add(new Flesh.Shoulder { rest = (At(fore) - At(upper)).normalized, hung = Down(upper, fore) });
                 rest[(int)upper] = Down(upper, fore) * rest[(int)upper];
                 rest[(int)fore] = Down(fore, hand) * rest[(int)fore];
                 rest[(int)hand] = Down(fore, hand) * rest[(int)hand];
@@ -168,8 +171,60 @@ namespace MemoryWeaver.EditorTools
             var parts = model.GetComponentsInChildren<Renderer>();
             var mark = markSuffix == null ? null : Array.Find(parts, part => part.name.EndsWith(markSuffix)).gameObject;
             var body = model.AddComponent<Body>();
-            body.Bind(bones, rest, poses[(int)Bone.Hips].GetColumn(3), fit.Foot, fit.Knee, parts, sword, mark);
+            body.Bind(bones, rest, poses[(int)Bone.Hips].GetColumn(3), fit.Foot, fit.Knee, parts, sword, mark,
+                bones[(int)Bone.ScapulaL] ? new Flesh(arms.ToArray(), Muscles(path, bones, poses)) : new Flesh());
             return body;
+        }
+
+        // The file that Tools/Blender/anime/export_muscles.py writes beside each model.
+        [Serializable] sealed class MuscleSheet { public MuscleRow[] muscles; }
+        [Serializable] sealed class MuscleRow { public string group; public bool lead; public float volume; public float[] tendon; public Vector3 outward; public PointRow[] points; }
+        [Serializable] sealed class PointRow { public string bone; public Vector3 at; }
+
+        /// <summary>Hangs the strings of the muscles, given for the left side, on both sides of a resting skeleton.</summary>
+        static Flesh.Group[] Muscles(string path, Transform[] bones, Matrix4x4[] poses)
+        {
+            string file = path.Replace(".fbx", "_Muscles.json");
+            var sheet = JsonUtility.FromJson<MuscleSheet>(AssetDatabase.LoadAssetAtPath<TextAsset>(file).text);
+            var groups = new List<Flesh.Group>();
+            foreach (char side in "RL")
+            {
+                Vector3 Here(Vector3 v) => side == 'R' ? Girdle.Mirror(v) : v;
+                Bone Named(string name) => Enum.TryParse<Bone>(name + side, out var bone) ? bone : Enum.Parse<Bone>(name);
+                foreach (var rows in sheet.muscles.GroupBy(row => row.group))
+                {
+                    var bone = Named(rows.Key);
+                    if (!bones[(int)bone]) throw new InvalidOperationException($"{path} has no bone {bone}, but {file} has.");
+                    var host = Enum.Parse<Bone>(bones[(int)bone].parent.name.Replace("_", ""));
+                    var ordered = rows.OrderByDescending(row => row.lead).ToArray();
+                    groups.Add(new Flesh.Group
+                    {
+                        bone = bone, host = host, outward = Quaternion.Inverse(poses[(int)host].rotation) * Here(ordered[0].outward),
+                        bellies = ordered.Select(row => new Flesh.Belly
+                        {
+                            volume = row.volume, startTendon = row.tendon[0], endTendon = row.tendon[1],
+                            points = row.points.Select(point =>
+                            {
+                                var on = Named(point.bone);
+                                Vector3 joint = poses[(int)on].GetColumn(3);
+                                return new Flesh.Point { bone = on, place = Quaternion.Inverse(poses[(int)on].rotation) * (Here(point.at) - joint) };
+                            }).ToArray(),
+                        }).ToArray(),
+                    });
+                }
+            }
+            var flesh = groups.ToArray();
+            new Flesh(Array.Empty<Flesh.Shoulder>(), flesh).Rest(bones);
+            foreach (var group in flesh)
+            {
+                // The sheet and the model come from the same body, or a muscle would pull at the wrong skin.
+                var bone = bones[(int)group.bone];
+                Vector3 was = bone.position;
+                if ((bone.localScale - Vector3.one).magnitude > 1e-3f) throw new InvalidOperationException($"{path}: {group.bone} is scaled.");
+                new Flesh(Array.Empty<Flesh.Shoulder>(), new[] { group }).Move(bones);
+                if (Vector3.Distance(was, bone.position) > 0.002f) throw new InvalidOperationException($"{file} puts {group.bone} {Vector3.Distance(was, bone.position) * 100:0.0} cm off.");
+            }
+            return flesh;
         }
 
         /// <summary>Gives every part the material that fits its name and the slot named in the file, without its M_.</summary>
