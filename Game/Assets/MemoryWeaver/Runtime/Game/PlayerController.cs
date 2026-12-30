@@ -157,7 +157,7 @@ namespace MemoryWeaver.Game
             if (_snapshot.IsHitActive && _snapshot.swingId != _lastSweep)
             {
                 _lastSweep = _snapshot.swingId;
-                LooseThing.Strike(Mover.Position, Mover.Forward, reach, swingHalfAngle, _snapshot.comboStep == 2 ? 1 : 0.7f);
+                LooseThing.Strike(Mover.Position, Mover.Forward, reach, swingHalfAngle, _snapshot.comboStep == 2 ? 1 : 0.7f, Encounter.CutTwist(_snapshot.comboStep));
                 if (_snapshot.comboStep == 2) LooseThing.Shake(Mover.Position + Mover.Forward * 1.2f, 6, 0.3f);
             }
             if (_snapshot.IsHitActive && _snapshot.swingId != _lastHitSwing) TryHit();

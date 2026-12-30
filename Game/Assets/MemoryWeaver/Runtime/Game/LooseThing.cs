@@ -50,15 +50,17 @@ namespace MemoryWeaver.Game
         }
 
         /// <summary>Hits everything loose in front of a blade or a claw.</summary>
-        public static void Strike(Vector3 from, Vector3 direction, float reach, float halfAngle, float force)
+        /// <param name="twist">Degrees to the side that the cut carries things, from the way the attacker faces.</param>
+        public static void Strike(Vector3 from, Vector3 direction, float reach, float halfAngle, float force, float twist = 0)
         {
+            Vector3 cut = Quaternion.Euler(0, twist, 0) * direction;
             foreach (var thing in All)
             {
                 Vector3 to = thing._body.worldCenterOfMass - from;
                 to.y = 0;
                 // What hangs is above the blade, and only feels the air of it.
                 if (to.magnitude > reach + 0.35f || Vector3.Angle(direction, to) > halfAngle) continue;
-                thing.Hit((direction + 0.5f * to.normalized + Vector3.up * 0.25f).normalized, thing.hangs ? force * 0.35f : force);
+                thing.Hit((cut + 0.5f * to.normalized + Vector3.up * 0.25f).normalized, thing.hangs ? force * 0.35f : force);
             }
         }
 
@@ -87,6 +89,7 @@ namespace MemoryWeaver.Game
 
         void Hit(Vector3 way, float force) =>
             // Below the middle of a hanging thing, above the middle of a lying one, so both also turn.
-            _body.AddForceAtPosition(way * (kick * force), _body.worldCenterOfMass + Vector3.up * (hangs ? -0.08f : 0.12f), ForceMode.VelocityChange);
+            // An impulse, because VelocityChange at a point leaves out the inertia and hardly turns anything.
+            _body.AddForceAtPosition(way * (kick * force * _body.mass), _body.worldCenterOfMass + Vector3.up * (hangs ? -0.08f : 0.12f), ForceMode.Impulse);
     }
 }

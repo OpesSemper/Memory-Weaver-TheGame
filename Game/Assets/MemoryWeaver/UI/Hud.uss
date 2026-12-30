@@ -109,6 +109,15 @@
 /* Settings and end */
 .panel { width: 760px; background-color: rgba(20, 26, 46, 0.95); border-radius: 8px; border-width: 2px 0 0 0; border-color: #D1A34D; padding: 40px 52px; }
 .panel-title { font-size: 42px; -unity-font-style: bold; margin-bottom: 20px; }
+.panel--wide { width: 1500px; }
+.columns { flex-direction: row; justify-content: space-between; margin-bottom: 16px; }
+.column { width: 670px; }
+.column-title { font-size: 28px; color: #FFC46B; margin-bottom: 8px; }
+.choice-row { flex-direction: row; align-items: center; margin: 3px 0; }
+.choice-row-label { flex-grow: 1; font-size: 26px; }
+.choice-row-value { width: 210px; font-size: 26px; -unity-text-align: middle-center; }
+.step { width: 52px; padding: 6px 0; margin: 0; border-width: 0; -unity-text-align: middle-center; }
+.step:hover, .step:focus { translate: 0 0; }
 .slider { margin: 8px 0; font-size: 26px; color: #EDE9E2; }
 .slider .unity-base-field__label { color: #EDE9E2; min-width: 240px; }
 .slider .unity-base-slider__dragger { background-color: #FFC46B; border-width: 0; }

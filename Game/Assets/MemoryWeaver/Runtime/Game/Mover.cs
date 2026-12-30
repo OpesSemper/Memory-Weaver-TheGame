@@ -10,7 +10,10 @@ namespace MemoryWeaver.Game
         const float Gravity = -18f;
         // Metres per second lost each second by someone pushed over the floor: always, and per metre per second.
         const float Grip = 14f, Drag = 4f;
-        const float ShoveForce = 320f;
+        // Kilograms, newtons from the legs at a stand, and the speed at which walking behind a load gives no more force.
+        const float Mass = 60f, LegForce = 260f, PushingPace = 2.4f;
+        // Metres per second: what a dodge or a lunge counts as when it hits something loose. And what is won back each second after that.
+        const float HardestKnock = 6f, Recovery = 12f;
         const float TurnTime = 0.055f;
 
         [SerializeField] Transform visual;
@@ -19,6 +22,10 @@ namespace MemoryWeaver.Game
         CharacterController _controller;
         Vector3 _from, _to, _slide, _wanted;
         float _yawFrom, _yawTo, _yawShown, _yawSpeed, _fall;
+        // Behind a load: the way it is pushed, the speed that is left for that, and the tick of the last touch.
+        Vector3 _loadWay;
+        float _loadPace = float.MaxValue, _touchedAt = -1;
+        Rigidbody _load;
 
         public Figure Figure => figure;
         public Vector3 Position => _to;
@@ -52,6 +59,7 @@ namespace MemoryWeaver.Game
             _yawFrom = _yawTo = _yawShown = yaw;
             _fall = _yawSpeed = 0;
             _slide = Velocity = Vector3.zero;
+            _loadPace = float.MaxValue;
             figure.Velocity = Vector3.zero;
             if (far > 0.5f) figure.Snap(all: far > 2);
             Draw(1f);
@@ -70,7 +78,7 @@ namespace MemoryWeaver.Game
             _from = _to;
             _yawFrom = _yawTo;
             _fall = _controller.isGrounded ? -1f : _fall + Gravity * Time.fixedDeltaTime;
-            _wanted = planarVelocity + _slide;
+            _wanted = SlowedByLoad(planarVelocity + _slide);
             _controller.Move((_wanted + Vector3.up * _fall) * Time.fixedDeltaTime);
             _slide = Vector3.MoveTowards(_slide, Vector3.zero, (Grip + Drag * _slide.magnitude) * Time.fixedDeltaTime);
             _to = transform.position;
@@ -114,17 +122,40 @@ namespace MemoryWeaver.Game
 
         void Draw(float t) => visual.SetPositionAndRotation(Vector3.Lerp(_from, _to, t), Quaternion.Euler(0, _yawShown, 0));
 
-        /// <summary>A CharacterController moves nothing by itself, so walking into a loose thing pushes it here.</summary>
+        /// <summary>Someone who ran into a thing has given it part of their speed, and gets that back over a few steps.</summary>
+        Vector3 SlowedByLoad(Vector3 velocity)
+        {
+            float ahead = Vector3.Dot(velocity, _loadWay);
+            if (ahead <= _loadPace)
+            {
+                _loadPace = float.MaxValue;
+                return velocity;
+            }
+            velocity -= _loadWay * (ahead - _loadPace);
+            if (Time.fixedTime - _touchedAt > 0.1f) _loadPace += Recovery * Time.fixedDeltaTime;
+            return velocity;
+        }
+
+        /// <summary>
+        /// A CharacterController moves nothing by itself, so walking into a loose thing pushes it here: the two share
+        /// their momentum, and then the legs push on, with less force the faster it goes.
+        /// </summary>
         void OnControllerColliderHit(ControllerColliderHit hit)
         {
             var thing = hit.rigidbody;
             if (!thing || thing.isKinematic || hit.moveDirection.y < -0.5f) return;
+            // One Move can report the same thing more than once, and its speed only changes after the tick.
+            if (thing == _load && _touchedAt == Time.fixedTime) return;
             Vector3 way = new Vector3(hit.moveDirection.x, 0, hit.moveDirection.z).normalized;
-            float missing = Vector3.Dot(_wanted - thing.linearVelocity, way);
-            if (missing <= 0) return;
+            float pace = Vector3.Dot(_wanted, way), closing = Mathf.Min(pace, HardestKnock) - Vector3.Dot(thing.linearVelocity, way);
+            if (closing <= 0) return;
+            (_load, _touchedAt, _loadWay) = (thing, Time.fixedTime, way);
+            float shared = closing * Mass * thing.mass / (Mass + thing.mass);
+            float legs = LegForce * Mathf.Clamp01(1 - pace / PushingPace) * Time.fixedDeltaTime;
+            _loadPace = Mathf.Max(0, pace - shared / Mass) + legs / Mass;
             // Legs push low. A push up where the round body touches would only tip the thing over.
             Vector3 at = new(hit.point.x, Mathf.Min(hit.point.y, thing.worldCenterOfMass.y), hit.point.z);
-            thing.AddForceAtPosition(way * Mathf.Min(missing * thing.mass, ShoveForce * Time.fixedDeltaTime), at, ForceMode.Impulse);
+            thing.AddForceAtPosition(way * shared, at, ForceMode.Impulse);
         }
     }
 }

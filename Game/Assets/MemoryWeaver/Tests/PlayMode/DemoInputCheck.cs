@@ -56,7 +56,7 @@ namespace MemoryWeaver.Tests
             _mouse = InputSystem.AddDevice<Mouse>("Virtual Mouse");
             yield return new WaitForSeconds(2);
 
-            yield return Click("ตั้งค่าเสียงและเมาส์");
+            yield return Click("ตั้งค่า");
             yield return Expect("a click opens the settings", () => _director.Hud.IsPaused, 2);
             yield return Click("กลับ");
             yield return Expect("a click closes the settings", () => !_director.Hud.IsPaused, 2);

@@ -107,7 +107,8 @@ namespace MemoryWeaver.EditorTools
             controller.height = height;
             controller.center = Vector3.up * (height / 2 + 0.02f);
             controller.radius = 0.30f;
-            controller.stepOffset = 0.25f;
+            // Lower than half a lying sack, or people pop up onto it instead of pushing it.
+            controller.stepOffset = 0.1f;
             controller.skinWidth = 0.03f;
             var mover = root.AddComponent<Mover>();
             var visual = new GameObject("Visual").transform;
