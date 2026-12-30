@@ -7,6 +7,7 @@ GUARD = pose((0, -.09, 0), Hips=(0, 28, 0), Chest=(6, -14, 0), Head=(0, -14, 0),
              ArmL=(-22, -10, -16), ForeL=(-62, 0, 0), LegR=(16, 0, 10), ShinR=(26, 0, 0), LegL=(-30, 0, -8), ShinL=(24, 0, 0))
 HIGH = pose((-.04, -.12, -.06), Hips=(0, 44, 0), Chest=(4, 34, 0), Head=(0, -52, 0), ArmR=(-98, 62, 0), ForeR=(-44, 0, 0), HandR=(10, 40, 0),
             ArmL=(-50, -34, -10), ForeL=(-40, 0, 0), LegR=(24, 0, 12), ShinR=(30, 0, 0), LegL=(-26, 0, -8), ShinL=(26, 0, 0))
+LAID = over(HIGH, pose((-.04, -.12, -.06), ArmR=(-78, 62, 0), ForeR=(-32, 0, 0), HandR=(30, 40, 0)))      # the blade lies back while the hips turn, so it cuts at the height of a body
 LOW_LEFT = pose((.05, -.17, .16), Hips=(0, -34, 0), Chest=(14, -34, 0), Head=(0, 44, 0), ArmR=(-52, -50, 0), ForeR=(-14, 0, 0), HandR=(84, -10, 0),
                 ArmL=(26, 0, -42), ForeL=(-40, 0, 0), LegR=(30, 0, 8), ShinR=(22, 0, 0), LegL=(-52, 0, -6), ShinL=(48, 0, 0))
 BACK_LEFT = pose((.05, -.18, .06), Hips=(0, -44, 0), Chest=(14, -44, 0), Head=(0, 56, 0), ArmR=(-62, -74, 0), ForeR=(-44, 0, 0), HandR=(20, -30, 0),
@@ -37,9 +38,25 @@ SHOUT = pose((0, -.05, .05), Chest=(-10, 0, 0), Head=(-10, 0, 0), ArmL=(-128, 10
 T = 1 / 60
 
 
+# When each part swings within a stroke, as shares of it. The hips lead and the hand comes last, as in a throw,
+# yet the blade passes its target within a quarter of a frame of where it did when all of them swung at once. Legs keep to the hips, so feet do not slide.
+STROKE = {"Hips": (-.20, .75), "Chest": (0, .80), "Head": (0, .80), "Arm": (.20, .95), "Fore": (.30, .95), "Hand": (.45, 1)}
+
+
 def attack(back, back_end, out, start, end, total, hold):
     """Wind up, strike between the frames that connect, hold, then return to guard."""
-    return keyed(GUARD, (0, back), (start * .62 * T, back_end), (end * T, out), (end * T + hold, out), (total * T, GUARD))
+    a, b = start * .62 * T, end * T
+
+    def track(first, last):
+        s, e = a + first * (b - a), a + last * (b - a)
+        return keyed(GUARD, (0, back), (s, back_end), (e, out), (e + hold, out), (total * T, GUARD))
+    tracks = {part: track(*shares) for part, shares in STROKE.items()}
+
+    def at(time):
+        now = {part: track(time) for part, track in tracks.items()}
+        hip, joints = now["Hips"]
+        return hip, {j: now.get(j.rstrip("LR"), now["Hips"])[1][j] for j in joints}
+    return at
 
 
 def partner(m):
@@ -47,7 +64,7 @@ def partner(m):
     m.clip("Guard", 120, breathing(GUARD, 120, 1.2), loop=True)
     m.clip("Walk", 64, gait(ARMED, 64, 0), loop=True, drop=.07)
     m.clip("Run", 40, gait(ARMED, 40, 1), loop=True, drop=.085)
-    m.clip("Attack1", 30, attack(HIGH, HIGH, LOW_LEFT, 8, 12, 30, .09))
+    m.clip("Attack1", 30, attack(HIGH, LAID, LOW_LEFT, 8, 12, 30, .09))
     m.clip("Attack2", 32, attack(LOW_LEFT, BACK_LEFT, RISE, 8, 12, 32, .09))
     m.clip("Attack3", 48, attack(OVERHEAD, OVERHEAD, CLEAVE, 15, 20, 48, .17))
     m.clip("Dodge", 26, keyed(GUARD, (0, GUARD), (4 * T, SLIP), (14 * T, SLIP), (26 * T, GUARD)))

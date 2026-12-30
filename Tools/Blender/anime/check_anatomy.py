@@ -111,6 +111,23 @@ def rhythm():
         check(1.6 <= ratio <= 2.5, f"rhythm {front} degrees forward: {ratio:.1f} to 1")
 
 
+def strokes():
+    """A slash runs through the body: the hips are at their fastest first, then chest, arm, forearm and hand, and the blade arrives when the rules say."""
+    got = type("Clips", (), {"clip": lambda self, name, frames, at, **k: setattr(self, name, at)})()
+    clips.partner(got)
+    for name, start, end in (("Attack1", 8, 12), ("Attack2", 8, 12), ("Attack3", 15, 20)):
+        at, a = getattr(got, name), start * .62
+        times = [(a + (end - a) * i / 200) / motion.FPS for i in range(201)]
+        turns = [at(t)[1] for t in times]
+        fastest = []
+        for j in ("Hips", "Chest", "ArmR", "ForeR", "HandR"):
+            speed = [p[j].rotation_difference(q[j]).angle for p, q in zip(turns, turns[1:])]
+            fastest.append(speed.index(max(speed)) / 2)
+        check(all(p < q for p, q in zip(fastest, fastest[1:])), f"{name}: hips, chest, arm, forearm, hand fastest at {', '.join(f'{x:.0f}' for x in fastest)} % of the stroke")
+        late = max(turns[-1][j].rotation_difference(at(end / motion.FPS + .02)[1][j]).angle for j in ("ArmR", "ForeR", "HandR"))
+        check(late < .01, f"{name}: the blade has arrived on frame {end}")
+
+
 def shares():
     """Weights for finished bodies: they add up, the head stays out of it, and the shoulder top goes with the girdle."""
     s = anatomy.Shoulder((.150, .016, 1.366), (.210, .022, 1.050), (.250, -.004, .810), 1.72)
@@ -159,6 +176,7 @@ if __name__ == "__main__":
     rhythm()
     shares()
     flesh()
+    strokes()
     body("Partner", "A", 1.72, clips.partner)
     body("Villager", "V", 1.76, clips.villager)
     print("ANATOMY", "WRONG " + str(len(wrong)) if wrong else "OK")

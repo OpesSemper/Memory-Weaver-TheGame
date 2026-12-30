@@ -81,6 +81,24 @@ A belly is shown between .62 and 1.45 of its length at rest. Chest and latissimu
 
 `build_body.py` makes the pattern body, in training clothes, with these muscles as its actual shape, and pictures of it with and without skin.
 
+## Order of a stroke
+
+A person who throws or strikes does not turn every joint at once. The hips reach their top speed first, then the trunk, the elbow and the arm, so each part adds to the speed of the one before. Measured in baseball pitches, as shares of the time from foot contact to release: pelvis 25 to 39%, upper trunk 51 to 52%, elbow 90 to 95%, arm 102 to 104%. No study of a whole body swinging a sword was found, so the order is taken from throwing.
+
+`STROKE` in `clips.py` says when each part turns, as shares of the stroke. Where each joint is fastest:
+
+| Slash | Hips | Chest | Arm | Forearm | Hand |
+|---|---|---|---|---|---|
+| Attack1 | 26% | 40% | 58% | 62% | 72% |
+| Attack2 | 26% | 39% | 57% | 60% | 72% |
+| Attack3 | 21% | 40% | 58% | 62% | 72% |
+
+- The hand is done on the last frame that hits, and the blade crosses in front of the body within a quarter of a frame of where it did when all joints turned together. The rules of the fight need no change.
+- "Arm" is the whole swing at the shoulder. The 102 to 104% of a pitcher is the arm spinning about its own length, which the clips do not keep apart, so compare the hips, chest and forearm.
+- The spread is smaller than in a pitch, because a slash here takes 7 to 11 frames.
+- When the hips lead, the arm is still high as the blade comes round. `LAID` lays the blade back first, so that Attack1 still cuts at the height of a body.
+- To give all joints the same timing again, set every share to `(0, 1)`.
+
 ## Races built like people
 
 1. Same bones, same order, same rhythm. That is what makes a body read as built like ours.
@@ -99,6 +117,8 @@ blender -b --factory-startup --python-exit-code 1 -P check_anatomy.py
 ```
 
 It also bends the elbow and compares the muscles with measured ones: over 100 degrees the biceps shortens by 6.9 cm (measured about 7.2), over 90 degrees the triceps lengthens by 2.8 cm (about 3.6).
+
+It checks the order of a stroke in the three slashes, and that the hand has arrived on the last frame that hits.
 
 Then look at pictures with the arms at 0, 90, 120 and 170, sideways and in front, from the front and the back, with the elbow bent and in a squat.
 
@@ -133,3 +153,7 @@ Muscles, read 2026-12-30.
 - How far the elbow muscles shorten: [Murray 2000](https://swap.stanford.edu/was/20151211033644mp_/http://nmbl.stanford.edu/publications/pdf/Murray2000.pdf)
 - Muscles as distance fields that keep their volume: [Roussellet 2018](https://users.cs.utah.edu/~ladislav/roussellet18dynamic/roussellet18dynamic.pdf)
 - Muscles in pairs, for drawing: [Creative Bloq](https://www.creativebloq.com/how-to/draw-muscles)
+
+Order of a stroke, read 2026-12-30.
+
+- Top speeds of pelvis, trunk, elbow and arm in baseball pitches: [PMC3445080](https://pmc.ncbi.nlm.nih.gov/articles/PMC3445080)
