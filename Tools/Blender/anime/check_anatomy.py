@@ -12,12 +12,14 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import anatomy  # noqa: E402
+import build_eren  # noqa: E402
 import build_partner as bp  # noqa: E402
 import clips  # noqa: E402
 import export_partner as ep  # noqa: E402
 import motion  # noqa: E402
 import muscle_view  # noqa: E402
 import muscles  # noqa: E402
+import rig_eren  # noqa: E402
 
 WRAPPED = {"Pectoral", "Latissimus"}        # they lie round the rib cage; ours run straight, so an arm far across or straight up overstates them
 wrong = []
@@ -53,21 +55,30 @@ def joints(mover, p):
     return out
 
 
-def body(name, kind, height, make):
-    S, E, W = bp.joints(kind)
-    shoulder = anatomy.Shoulder(S, E, W, ep.BASE)
-    upper, fore = (E - S).length / ep.BASE, (W - E).length / ep.BASE
-    check(abs(upper - anatomy.UPPER_ARM) < .006, f"{name}: upper arm {upper:.3f} of the height (people {anatomy.UPPER_ARM})")
-    check(abs(fore - anatomy.FOREARM) < .006, f"{name}: forearm {fore:.3f} of the height (people {anatomy.FOREARM})")
+def adult(name, kind, height, make):
+    rig = motion.skeleton("RIG_" + name, ep.SPINE, ep.limbs(kind))
+    rig.data.transform(Matrix.Scale(height / ep.BASE, 4))
+    mover = motion.Mover(rig, foot=.10 * height / ep.BASE, knee=.065 * height / ep.BASE, muscles=bp.flesh(kind), grown=height / ep.BASE)
+    body(name, anatomy.Shoulder(*bp.joints(kind), ep.BASE), ep.BASE, anatomy.UPPER_ARM, anatomy.FOREARM, mover, make)
+
+
+def child():
+    mover = motion.Mover(motion.skeleton("RIG_Eren", rig_eren.BONES, rig_eren.LIMBS), foot=.10, knee=.055, muscles=rig_eren.FLESH)
+    body("Eren", rig_eren.ARM, build_eren.C.z + build_eren.SKULL[2], anatomy.CHILD["upper_arm"], anatomy.CHILD["forearm"], mover, clips.eren)
+
+
+def body(name, shoulder, top, upper_share, fore_share, mover, make):
+    """top: of the skull above the floor. The shares of the height are those of people of this age."""
+    S, E, W, most = shoulder.s, shoulder.e, shoulder.w, {}
+    upper, fore = (E - S).length / shoulder.height, (W - E).length / shoulder.height
+    check(abs(upper - upper_share) < .006, f"{name}: upper arm {upper:.3f} of the height (people {upper_share})")
+    check(abs(fore - fore_share) < .006, f"{name}: forearm {fore:.3f} of the height (people {fore_share})")
     for front, way in ((0, "sideways"), (90, "in front")):
         s = shoulder.raised(170, front)
         rise = (s["UpperArm"] @ S).z - S.z
-        elbow, top = (s["UpperArm"] @ E).z, ep.BASE
+        elbow = (s["UpperArm"] @ E).z
         check(.02 < rise < .07, f"{name}: arm straight up, {way}: the shoulder rises {rise * 100:.1f} cm")
         check(abs(elbow - top) < .10, f"{name}: arm straight up, {way}: elbow {100 * (elbow - top):+.1f} cm from the top of the head")
-    rig = motion.skeleton("RIG_" + name, ep.SPINE, ep.limbs(kind))
-    rig.data.transform(Matrix.Scale(height / ep.BASE, 4))
-    mover, most = motion.Mover(rig, foot=.10 * height / ep.BASE, knee=.065 * height / ep.BASE, muscles=bp.flesh(kind), grown=height / ep.BASE), {}
     mover.clip = lambda clip, frames, at, *a, **k: watch(mover, most, clip, frames, at)
     make(mover)
     for joint, limit in {**anatomy.LIMITS, "behind": anatomy.BEHIND}.items():
@@ -177,8 +188,9 @@ if __name__ == "__main__":
     shares()
     flesh()
     strokes()
-    body("Partner", "A", 1.72, clips.partner)
-    body("Villager", "V", 1.76, clips.villager)
+    adult("Partner", "A", 1.72, clips.partner)
+    adult("Villager", "V", 1.76, clips.villager)
+    child()
     print("ANATOMY", "WRONG " + str(len(wrong)) if wrong else "OK")
     if wrong:
         raise SystemExit(1)

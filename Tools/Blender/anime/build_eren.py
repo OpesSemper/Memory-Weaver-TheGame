@@ -13,6 +13,7 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import anatomy  # noqa: E402
 import mw_anime as mw  # noqa: E402
 
 C = Vector((0, 0.010, 1.395))       # head centre
@@ -376,7 +377,10 @@ def collar(part):
     part.grid(rows, closed=False, uv_fn=lambda p: (0.4, 0.93))
 
 
-SHOULDER, ELBOW, WRIST = Vector((.092, .014, 1.160)), Vector((.152, .014, .985)), Vector((.200, .000, .815))
+TALL = 1.459                        # from the soles to the top of the skull, without boot soles and hair
+SHOULDER = Vector((.092, .014, 1.160))
+ELBOW = SHOULDER + Vector((.0645, 0, -.259)).normalized() * anatomy.CHILD["upper_arm"] * TALL
+WRIST = ELBOW + Vector((.048, -.014, -.170)).normalized() * anatomy.CHILD["forearm"] * TALL
 
 
 def arm_pts(a, b, n, bow=0.0):
@@ -384,7 +388,7 @@ def arm_pts(a, b, n, bow=0.0):
 
 
 def sleeve(part, cuff):
-    prof = [(.024, .030), (.0325, .038), (.0355, .042), (.0360, .042), (.0365, .041), (.039, .042), (.042, .045)]
+    prof = [(.018, .020), (.0325, .038), (.0355, .042), (.0360, .042), (.0365, .041), (.039, .042), (.042, .045)]
     pts = arm_pts(SHOULDER, ELBOW + Vector((-.003, 0, .012)), 24, .010)
 
     def crease(u, t):
@@ -410,14 +414,13 @@ def sleeve(part, cuff):
 
 def forearm(part):
     a, b = ELBOW + Vector((-.004, 0, .02)), WRIST
-    prof = [(.0270, .0290), (.0275, .0290), (.0255, .0270), (.0215, .0235), (.0178, .0200), (.0160, .0190)]
+    prof = [(.0275, .0290), (.0305, .0315), (.0280, .0290), (.0225, .0240), (.0180, .0200), (.0160, .0190)]      # full where the bellies lie, tendons at the wrist
     mw.tube(part, arm_pts(a, b + (b - a) * .04, 14, .002), [mw.spline(prof, i / 14) for i in range(15)], 20, cap=False)
-    
 
 
 def bandage(part):
     a, b = ELBOW + Vector((-.004, 0, .02)), WRIST
-    prof = [(.0248, .0262), (.0228, .0245), (.0205, .0224), (.0185, .0208)]
+    prof = [(.0275, .0288), (.0238, .0252), (.0208, .0227), (.0186, .0209)]
     pts = [a.lerp(b, .47 + .50 * i / 20) + Vector((.002 * math.sin(math.pi * (.47 + .5 * i / 20)), 0, 0)) for i in range(21)]
     r = [tuple(c + (.0006 if i % 3 else 0) for c in mw.spline(prof, i / 20)) for i in range(21)]
     mw.tube(part, pts, r, 24)

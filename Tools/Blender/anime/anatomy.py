@@ -8,6 +8,8 @@ Sources (read 2026-12-28; details and limits of each in ANATOMY.md):
   PHY  Physiopedia, sternoclavicular joint: how far the collar bone can go at all.
   HEA  Healthline, normal shoulder range of motion.
   SCH  Schache et al. 2000: runners whose hips extend less tip the pelvis further forward. PMC1724219 gives no angle; 22 is ours.
+  NHA  NHANES III: upper arm 32.3 cm at 155.5 cm for boys of 12, 37.4 cm at 176.1 cm for men of 20 to 29.
+  SHI  Forearm 20.2 cm at 146.6 cm for Chinese boys of 11 and 12 (PMC5454107), .14 of the height for Chinese men (PMC9225906).
   CLA  Clavicle length in 100 adults: 156 mm at 1.71 m, 143 mm at 1.60 m. PMC5405352
 
 Characters face -Y, Z is up, their left is +X. Angles are degrees.
@@ -18,6 +20,7 @@ from mathutils import Matrix, Quaternion, Vector
 
 # share of the height without hair volume
 UPPER_ARM, FOREARM, CLAVICLE = .187, .145, .090     # OPL gives .189, the usual engineering table .186; CLA
+CHILD = {"upper_arm": .183, "forearm": .143}        # at 12 both are 98 % of an adult's share (NHA, SHI)
 # the most a joint does on its own muscles
 LIMITS = {"shoulder": 172, "elbow": 150, "hip_flex": 134, "hip_extend": 18, "knee": 142}      # CDC
 BEHIND = 60                                         # an arm swung straight back stops at 45 to 60 (HEA)

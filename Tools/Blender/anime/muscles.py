@@ -11,6 +11,8 @@ Sources (read 2026-12-30; details in ANATOMY.md):
   CAL  Volumes of the calf and shin muscles in 12 young adults. PMC3274550
   RAI  Tibialis anterior in contraction: volume constant within 1 to 5 %, thickness grows, width does not. PMC4974924
   MUR  Murray et al. 2000: how far the elbow muscles shorten over the range of the elbow.
+  RAB  Sanchis-Moysi et al. 2012: volumes of deltoid, triceps and elbow flexors in 7 boys of 11, 1.46 m. PMC3302769
+  OBR  O'Brien et al. 2010: volume of the quadriceps in 9 boys of 9, 1.38 m, and 10 men. PMC2871999
   ROU  Roussellet et al. 2018: muscles as distance fields that keep their volume.
 """
 import math
@@ -27,6 +29,8 @@ VOLUME = {"Deltoid": 380, "Pectoral": 290, "Latissimus": 262, "Infraspinatus": 1
 # the bones that carry a belly in the rig, and the bone each hangs on. A group may hold more than one muscle.
 GROUPS = {"Pectoral": "Chest", "Latissimus": "Chest", "Trapezius": "Clavicle", "DeltoidMuscle": "Scapula", "Biceps": "UpperArm", "Triceps": "UpperArm",
           "ForearmOut": "Forearm", "ForearmIn": "Forearm", "Abdominal": "Spine", "Glute": "Hips", "Quad": "Thigh", "Hamstring": "Thigh", "Calf": "Shin"}
+# A boy of 12 against an adult of the same build scaled down to his height. RAB for the arm, OBR for the thigh; the rest gets the mean.
+CHILD, CHILD_MASS = {"Deltoid": .55, "Triceps": .72, "Biceps": .80, "Brachialis": .80, "Quad": .80}, .72
 # whose skin a group may move: the arm hangs beside the trunk, and neither must pull at the other
 ARM, LEG = {"Scapula", "Deltoid", "UpperArmRoll", "UpperArm", "Forearm"}, {"Hips", "Thigh", "Shin", "Foot"}
 TRUNK = {"Hips", "Spine", "Chest", "Neck", "Clavicle", "Scapula", "Deltoid"}
@@ -109,13 +113,14 @@ class Muscle:
 class Muscles:
     """All muscles of the left side, hung on the joints of one body.
 
-    arm: an anatomy.Shoulder. legs: hip, knee and ankle. mass scales every volume, 1 for an average adult. girth widens the trunk.
+    arm: an anatomy.Shoulder. legs: hip, knee and ankle. mass scales every volume, 1 for an average adult; build holds muscles with a
+    scale of their own, by their name in VOLUME. girth widens the trunk.
     groups: only these, for a body whose trunk is not like ours.
     """
 
-    def __init__(self, arm, legs, height, mass=1.0, girth=1.0, groups=tuple(GROUPS)):
+    def __init__(self, arm, legs, height, mass=1.0, girth=1.0, groups=tuple(GROUPS), build=None):
         k, g = height / 1.72, girth
-        self.k, vol = k, lambda n, share=1.0: VOLUME[n] * 1e-6 * (height / 1.70) ** 3 * mass * share      # noqa: E731
+        self.k, vol = k, lambda n, share=1.0: VOLUME[n] * 1e-6 * (height / 1.70) ** 3 * (build or {}).get(n, mass) * share      # noqa: E731
         S, E, W, (H, K, A) = arm.s, arm.e, arm.w, [Vector(p) for p in legs]
         d, f2 = (E - S).normalized(), (W - E).normalized()
         front = (Vector((0, -1, 0)) - d * -d.y).normalized()
@@ -226,9 +231,10 @@ class Muscles:
         return d, hold
 
 
-def gripped(weights, muscles, grip, where=lambda o, zone: True):
+def gripped(weights, muscles, grip, where=lambda o, zone: True, at=lambda o, co: co):
     """weights(object, vertex, zone) as motion.bind takes it, with the muscles' hold on the skin added. For finished bodies in the
-    rest pose, not made by upper_body.py. where: which objects and zones lie over muscles. grip: see upper_body.UpperBody."""
+    rest pose, not made by upper_body.py. where: which objects and zones lie over muscles. grip: see upper_body.UpperBody.
+    at(object, vertex): where on the body a point counts as lying, so that clothes worn over each other move as one."""
     known = {}
 
     def out(o, co, zone):
@@ -236,8 +242,11 @@ def gripped(weights, muscles, grip, where=lambda o, zone: True):
         if not where(o, zone):
             return w
         if o.name not in known:
-            p = np.array([v.co for v in o.data.vertices])
+            p = np.array([at(o, v.co) for v in o.data.vertices])
             _, hold = muscles.near(np.column_stack([np.abs(p[:, 0]), p[:, 1:]]), {})
+            for g in hold:
+                if REGION[g] is TRUNK:                                                  # or left and right would part along the spine
+                    hold[g] = hold[g] * so.step(.0, .022, np.abs(p[:, 0]))
             known[o.name] = {tuple(v.co): i for i, v in enumerate(o.data.vertices)}, hold
         index, hold = known[o.name]
         i, tag = index[tuple(co)], "_L" if co.x > 0 else "_R"

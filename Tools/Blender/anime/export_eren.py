@@ -27,9 +27,8 @@ if __name__ == "__main__":
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.render.fps = motion.FPS
     root, obs = be.build(game=True)
-    rig = motion.skeleton("RIG_Eren", re_.BONES, re_.LIMBS)
-    motion.bind(rig, obs, lambda o, co, zone: re_.weights(o.name.removeprefix("SM_Eren_"), co))
-    m = motion.Mover(rig, foot=.10, knee=.055)
+    rig = re_.rig(root, obs)
+    m = motion.Mover(rig, foot=.10, knee=.055, muscles=re_.FLESH)
     clips.eren(m)
     print("TRIS", sum(len(p.vertices) - 2 for o in obs for p in o.data.polygons), "OBJECTS", len(obs), "ACTIONS", len(bpy.data.actions))
     if a.sheet:

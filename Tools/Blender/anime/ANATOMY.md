@@ -33,6 +33,14 @@ Shares of the height without hair volume.
 
 Quick test: with an arm straight up, the elbow is about level with the top of the head, and the shoulder has risen 5 to 6 cm.
 
+### At 12 years
+
+Arms already have 98% of an adult's share of the height: `anatomy.CHILD` has .183 above the elbow and .143 below. Boys of 12 measured 32.3 cm from shoulder to elbow at 155.5 cm, men of 20 to 29 measured 37.4 cm at 176.1 cm. That measure ends at the tip of the elbow, not at the joint, so only the ratio between the two ages is used. The joint limits below hold too: means for ages 9 to 19 are the same or a little larger.
+
+Muscles are smaller than an adult's scaled down to the same height. `muscles.CHILD` gives, against that adult: deltoid .55, triceps .72, elbow flexors .80, quadriceps .80, and `CHILD_MASS`, the mean .72, for the rest, for which no source was found. The boys measured were 9 and 11 years old, seven and nine of them, so this is a guide and not a norm.
+
+Eren (`rig_eren.py`) uses all of this at 1.46 m without hair. His shoulders are narrower and his hands smaller than a real child's, and his head is larger. That is his approved design and stays. In the quick test his elbow ends 3 cm below the top of his head, because the head is large.
+
 ## Limits of a healthy adult, moving on their own
 
 | Joint | Most | Note |
@@ -108,7 +116,7 @@ A person who throws or strikes does not turn every joint at once. The hips reach
 5. The same muscles on the same bones. `mass` scales every volume (1 for people), `girth` the trunk, `arm` the length of the arms, with `height` for the whole. A race whose trunk is not like ours uses the muscles of the limbs only (`groups`).
 6. Body traits of a race in the story are not decided here. They need approval first.
 
-Tested on the partner (both bodies), the villager and a tall humanoid whose arms are 21% of its height above the elbow and 20% below, with .45 of a person's muscle in the limbs.
+Tested on the partner (both bodies), the villager, Eren and a tall humanoid whose arms are 21% of its height above the elbow and 20% below, with .45 of a person's muscle in the limbs.
 
 ## Checks
 
@@ -124,10 +132,8 @@ Then look at pictures with the arms at 0, 90, 120 and 170, sideways and in front
 
 ## Not covered yet
 
-- Eren (`rig_eren.py`) has the old shoulders, and his arm bones are short for his height: 12% above the elbow and 12% below, against 18.7% and 14.5%. Those shares are for adults; a source for his age is still needed.
 - Twisting of the forearm, and fingers.
 - Muscles that tense without the joint moving, and flesh that shakes after a hit.
-- Eren has no muscles yet.
 
 ## Sources
 
@@ -153,6 +159,14 @@ Muscles, read 2026-12-30.
 - How far the elbow muscles shorten: [Murray 2000](https://swap.stanford.edu/was/20151211033644mp_/http://nmbl.stanford.edu/publications/pdf/Murray2000.pdf)
 - Muscles as distance fields that keep their volume: [Roussellet 2018](https://users.cs.utah.edu/~ladislav/roussellet18dynamic/roussellet18dynamic.pdf)
 - Muscles in pairs, for drawing: [Creative Bloq](https://www.creativebloq.com/how-to/draw-muscles)
+
+Children, read 2026-12-30.
+
+- Upper arm length and height, boys of 12 and men, United States 1988 to 1994: [NHANES III](https://www.cdc.gov/nchs/data/series/sr_11/sr11_249.pdf), tables 13, 14, 20 and 21
+- Forearm 20.2 cm at 146.6 cm, Chinese boys of 11 and 12: [PMC5454107](https://pmc.ncbi.nlm.nih.gov/articles/PMC5454107). Chinese men, .14 of the height: [PMC9225906](https://pmc.ncbi.nlm.nih.gov/articles/PMC9225906)
+- Deltoid, triceps and elbow flexors, MRI of 7 boys of 11: [Sanchis-Moysi 2012](https://pmc.ncbi.nlm.nih.gov/articles/PMC3302769)
+- Quadriceps, MRI of 9 boys of 9 and 10 men: [O'Brien 2010](https://pmc.ncbi.nlm.nih.gov/articles/PMC2871999)
+- Limits of joints at 9 to 19: the CDC table above
 
 Order of a stroke, read 2026-12-30.
 

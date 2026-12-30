@@ -210,7 +210,10 @@ class Mover:
         return out
 
     def key(self, p, frame, last, grounded=True, drop=9.0):
-        G, offset = self.solve(p, grounded, drop)
+        self.write(*self.solve(p, grounded, drop), frame, last)
+
+    def write(self, G, offset, frame, last):
+        """Keys the world rotations and the offset of the hips that solve() gives."""
         for b in self.bones:
             if b.name not in G:
                 continue
