@@ -19,19 +19,27 @@ namespace MemoryWeaver.EditorTools
     public static class DemoBuilder
     {
         public const string ScenePath = "Assets/MemoryWeaver/Scenes/Demo.unity";
+        public const string TrialPath = "Assets/MemoryWeaver/Scenes/CreatureTrial.unity";
         const string Root = "Assets/MemoryWeaver";
         const string StandIn = Root + "/Art/StandIn";
         const int CharacterLayer = 2;
         static readonly Vector3 MoonAngles = new(42, 28, 0);
 
         [MenuItem("Memory Weaver/Build Demo Scene")]
-        public static void Build()
+        public static void Build() => Build(ScenePath, assembly => assembly.Run());
+
+        /// <summary>The same village with one creature to fight and no story.</summary>
+        [MenuItem("Memory Weaver/Build Creature Trial")]
+        public static void BuildTrial() => Build(TrialPath, assembly => assembly.RunTrial());
+
+        static void Build(string path, System.Action<Assembly> build)
         {
             ToonArt.EnsureFolder(Root + "/Scenes");
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            new Assembly().Run();
-            EditorSceneManager.SaveScene(scene, ScenePath);
-            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+            build(new Assembly());
+            EditorSceneManager.SaveScene(scene, path);
+            // The game starts with the first one. The trial is listed so that it can be loaded by name in the Editor.
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true), new EditorBuildSettingsScene(TrialPath, true) };
             AssetDatabase.SaveAssets();
         }
 
@@ -47,6 +55,26 @@ namespace MemoryWeaver.EditorTools
 
             public void Run()
             {
+                var (stage, player, companion, rig) = BuildPlace();
+                var enemy = BuildEnemy();
+                var villager = BuildVillager(out var tag);
+                BuildGrass(player.GetComponent<Mover>(), enemy.GetComponent<Mover>(), companion.GetComponent<Mover>(), villager);
+                var (systems, encounter, sound, effects, hud, creation) = BuildSystems(player);
+                Child<GameDirector>(systems, "Director").Bind(stage, player, enemy, companion, villager, encounter, rig, sound, effects, hud, tag, creation);
+            }
+
+            public void RunTrial()
+            {
+                var (stage, player, companion, rig) = BuildPlace();
+                var creature = _models.Creature("Creature");
+                BuildGrass(player.GetComponent<Mover>(), creature.GetComponent<Mover>(), companion.GetComponent<Mover>());
+                var (systems, encounter, sound, effects, hud, creation) = BuildSystems(player);
+                encounter.Bind(0, new Bounds(new Vector3(0, 0, 17.5f), new Vector3(15.6f, 6, 15)));
+                Child<TrialDirector>(systems, "Director").Bind(stage, player, creature, companion, encounter, rig, sound, effects, hud, creation);
+            }
+
+            (Stage, PlayerController, Companion, CameraRig) BuildPlace()
+            {
                 _wood = _art.Toon("Wood", Palette.Leather);
                 _glow = Glow("Glow", Color.white, 1, false);
                 _world = new GameObject("World").transform;
@@ -55,14 +83,17 @@ namespace MemoryWeaver.EditorTools
                 BuildVillage();
                 var stage = BuildStage();
                 var player = BuildPlayer();
-                var enemy = BuildEnemy();
                 var companion = BuildCompanion();
-                var villager = BuildVillager(out var tag);
                 var rig = BuildCamera(stage);
                 BuildPostProcessing();
-                Child<Grass>(_world, "Grass").Bind(BlenderArt.VillagePlaces("Grass"), _models.VillageMaterial("M_Village_Grass"),
-                    new[] { player.GetComponent<Mover>(), enemy.GetComponent<Mover>(), companion.GetComponent<Mover>(), villager });
+                return (stage, player, companion, rig);
+            }
 
+            void BuildGrass(params Mover[] walkers) =>
+                Child<Grass>(_world, "Grass").Bind(BlenderArt.VillagePlaces("Grass"), _models.VillageMaterial("M_Village_Grass"), walkers);
+
+            (Transform, Encounter, AudioDirector, Effects, Hud, CharacterCreation) BuildSystems(PlayerController player)
+            {
                 var systems = new GameObject("Systems").transform;
                 var encounter = Child<Encounter>(systems, "Encounter");
                 var sound = Child<AudioDirector>(systems, "Audio");
@@ -73,7 +104,7 @@ namespace MemoryWeaver.EditorTools
                 var threads = new List<LineRenderer>();
                 for (int i = 0; i < 6; i++) threads.Add(Line(creation.transform, "Outline Thread", Palette.Thread, 48, true, 0.035f));
                 creation.Bind(AssetDatabase.LoadAssetAtPath<TextAsset>(Root + "/Data/character_options.json"), player.GetComponent<PartnerLook>(), threads.ToArray());
-                Child<GameDirector>(systems, "Director").Bind(stage, player, enemy, companion, villager, encounter, rig, sound, effects, hud, tag, creation);
+                return (systems, encounter, sound, effects, hud, creation);
             }
 
             // -------------------------------------------------------- place

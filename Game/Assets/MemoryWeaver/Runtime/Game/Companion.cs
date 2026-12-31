@@ -41,7 +41,7 @@ namespace MemoryWeaver.Game
             _supporting = value;
             _ticks = restTicks - 40;
             _lineUp = false;
-            _encounter.Enemy.WeakLine.Hide();
+            if (_encounter.Enemy.WeakLine) _encounter.Enemy.WeakLine.Hide();
         }
 
         public void PlayCast()

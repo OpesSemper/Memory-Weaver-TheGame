@@ -14,6 +14,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   picture, shadows, anti-aliasing and bloom. They apply at once.
 - Settings are kept in `gamesetting.ini`, next to the game's .exe. The game writes the file on the first start,
   and a text editor can change it. A wrong value falls back to its default.
+- A four-legged creature that circles, pounces and bites, with its own trial scene (menu Memory Weaver > Build
+  Creature Trial). It moves by clips from Blender; its body stays outside the repository, as `CR_Creature.fbx` in
+  `Assets/Local/Art`, and the scene holds a stand-in.
 
 ### Changed
 - Running into a loose sack costs speed instead of stopping the runner dead. Behind the load, a run slows to a

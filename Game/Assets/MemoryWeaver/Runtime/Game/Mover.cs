@@ -17,6 +17,7 @@ namespace MemoryWeaver.Game
         const float TurnTime = 0.055f;
 
         [SerializeField] Transform visual;
+        [Tooltip("None for a creature, which moves by its clips.")]
         [SerializeField] Figure figure;
 
         CharacterController _controller;
@@ -60,8 +61,11 @@ namespace MemoryWeaver.Game
             _fall = _yawSpeed = 0;
             _slide = Velocity = Vector3.zero;
             _loadPace = float.MaxValue;
-            figure.Velocity = Vector3.zero;
-            if (far > 0.5f) figure.Snap(all: far > 2);
+            if (figure)
+            {
+                figure.Velocity = Vector3.zero;
+                if (far > 0.5f) figure.Snap(all: far > 2);
+            }
             Draw(1f);
         }
 
@@ -84,7 +88,8 @@ namespace MemoryWeaver.Game
             _to = transform.position;
             Vector3 moved = _to - _from;
             moved.y = 0;
-            Velocity = figure.Velocity = moved / Time.fixedDeltaTime;
+            Velocity = moved / Time.fixedDeltaTime;
+            if (figure) figure.Velocity = Velocity;
         }
 
         /// <summary>Holds still for a tick, for hit-stop and frozen time.</summary>

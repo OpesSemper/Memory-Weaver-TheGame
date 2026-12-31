@@ -13,7 +13,7 @@ namespace MemoryWeaver.Game
 
         readonly ComboCounter _combo = new();
         PlayerController _player;
-        EnemyController _enemy;
+        Foe _enemy;
         Companion _companion;
         Encounter _encounter;
         CameraRig _camera;
@@ -24,7 +24,7 @@ namespace MemoryWeaver.Game
 
         public ComboCounter Combo => _combo;
 
-        public void Initialise(PlayerController player, EnemyController enemy, Companion companion, Encounter encounter,
+        public void Initialise(PlayerController player, Foe enemy, Companion companion, Encounter encounter,
             CameraRig cameraRig, AudioDirector sound, Effects effects, Hud hud)
         {
             _player = player;
@@ -103,7 +103,7 @@ namespace MemoryWeaver.Game
         {
             Vector3 away = hit.At - (_player.Mover.Position + Vector3.up);
             _effects.Hit(hit.At, away, hit.OnLine, hit.Step == 2);
-            _enemy.Figure.Flash(FlashByTier[(int)hit.Tier]);
+            _enemy.Flash(FlashByTier[(int)hit.Tier]);
             _hud.Damage(hit);
             _sound.Play("sfx_weapon_sword_hit", Bus.Sfx, hit.At, hit.Tier == HitTier.Glance ? 0.6f : 1, 0.03f);
             if (hit.OnLine) _sound.Play("syn_line_cut", Bus.Sfx, hit.At, 0.8f, 0.05f);
@@ -134,15 +134,15 @@ namespace MemoryWeaver.Game
 
         void OnGlint()
         {
-            Vector3 hand = _enemy.Figure.StrikingHand;
-            _effects.Glint(hand, EnemyController.GlintTicks * Time.fixedDeltaTime);
+            Vector3 hand = _enemy.StrikingPoint;
+            _effects.Glint(hand, Foe.GlintTicks * Time.fixedDeltaTime);
             _sound.Play("syn_glint", Bus.Sfx, hand);
         }
 
         void OnParried(Vector3 at)
         {
             _effects.Parry(at, at - _player.Mover.Position);
-            _enemy.Figure.Flash(0.6f);
+            _enemy.Flash(0.6f);
             _sound.Play("syn_parry", Bus.Sfx, at, 1, 0.02f);
             _sound.Play("sfx_enemy_body_hurt", Bus.Sfx, at, 0.7f);
             _camera.Shake(0.4f);
@@ -154,7 +154,7 @@ namespace MemoryWeaver.Game
         {
             Vector3 at = _enemy.Mover.Position + Vector3.up * 1.4f;
             _effects.ArmourBreak(at);
-            _enemy.Figure.Flash(0.75f);
+            _enemy.Flash(0.75f);
             _sound.Play("syn_shatter", Bus.Sfx, at);
             _sound.Play("sfx_enemy_body_hurt", Bus.Sfx, at);
             _camera.Shake(1.1f);

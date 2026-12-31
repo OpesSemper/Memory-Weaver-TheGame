@@ -9,7 +9,7 @@ namespace MemoryWeaver.EditorTools
         const string Art = "Assets/MemoryWeaver/Art/", LocalArt = "Assets/Local/Art/";
         const string Audio = "Assets/Local/Resources/DemoAudio/";
 
-        public override uint GetVersion() => 5;
+        public override uint GetVersion() => 6;
 
         void OnPreprocessModel()
         {
@@ -20,13 +20,30 @@ namespace MemoryWeaver.EditorTools
             // Only the names are used, to pick the game's own materials.
             importer.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
             importer.materialName = ModelImporterMaterialName.BasedOnMaterialName;
-            importer.importAnimation = false;
             // A skeleton is kept only with a rig. The game poses it in code, so the clips stay out.
-            bool isCharacter = System.IO.Path.GetFileName(assetPath) is { } file && (file.StartsWith("CH_") || file.StartsWith("PC_"));
-            importer.animationType = isCharacter ? ModelImporterAnimationType.Generic : ModelImporterAnimationType.None;
+            string file = System.IO.Path.GetFileName(assetPath);
+            bool isCreature = file.StartsWith("CR_"), isCharacter = file.StartsWith("CH_") || file.StartsWith("PC_");
+            // Creatures are the exception: they move by their clips. Rounded curves would let the paws slide.
+            importer.importAnimation = isCreature;
+            importer.animationCompression = ModelImporterAnimationCompression.Off;
+            importer.animationType = isCharacter || isCreature ? ModelImporterAnimationType.Generic : ModelImporterAnimationType.None;
             importer.avatarSetup = ModelImporterAvatarSetup.NoAvatar;
             importer.importNormals = ModelImporterNormals.Import;
             importer.importCameras = importer.importLights = false;
+        }
+
+        /// <summary>Names the clips of a creature without the name of its skeleton, and lets its gaits run in a circle.</summary>
+        void OnPreprocessAnimation()
+        {
+            var importer = (ModelImporter)assetImporter;
+            if (!importer.importAnimation || !System.IO.Path.GetFileName(assetPath).StartsWith("CR_")) return;
+            var clips = importer.defaultClipAnimations;
+            foreach (var clip in clips)
+            {
+                clip.name = clip.takeName[(clip.takeName.LastIndexOf('|') + 1)..];
+                clip.loopTime = clip.name is "Idle" or "Walk" or "Run";
+            }
+            importer.clipAnimations = clips;
         }
 
         /// <summary>Stores in the fourth UV set how far each vertex is from the root of its hair (x) or coat tail (y), for <see cref="Game.Sway"/>.</summary>

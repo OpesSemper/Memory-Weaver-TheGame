@@ -18,6 +18,8 @@ namespace MemoryWeaver.EditorTools
         /// <summary>The enemy stays on the developer's machine, like the story. The scene holds a stand-in for it.</summary>
         const string LocalEnemy = "Assets/Local/Art/CH_Enemy.fbx", LocalMaterials = "Assets/Local/Art", LocalPrefab = "Assets/Local/Resources/" + EnemyResource + ".prefab";
         public const string EnemyResource = "DemoArt/Enemy";
+        const string LocalCreature = "Assets/Local/Art/CR_Creature.fbx", LocalCreaturePrefab = "Assets/Local/Resources/" + CreatureResource + ".prefab";
+        public const string CreatureResource = "DemoArt/Creature";
 
         // Where the sword sits in the hand: see Tools/Blender/anime/README.md.
         static readonly Vector3 GripPosition = new(-0.0306f, 0.0577f, -0.0035f);
@@ -87,6 +89,85 @@ namespace MemoryWeaver.EditorTools
             PrefabUtility.SaveAsPrefabAsset(body.gameObject, LocalPrefab);
             UnityEngine.Object.DestroyImmediate(body.gameObject);
         }
+
+        /// <summary>A four-legged creature. The scene holds a few simple shapes, and its own body stays on the developer's machine.</summary>
+        public CreatureController Creature(string name)
+        {
+            var root = new GameObject(name) { layer = Layers.People };
+            var controller = root.AddComponent<CharacterController>();
+            controller.height = 1.1f;
+            controller.center = Vector3.up * 0.57f;
+            controller.radius = 0.45f;
+            controller.stepOffset = 0.1f;
+            controller.skinWidth = 0.03f;
+            var visual = new GameObject("Visual").transform;
+            visual.SetParent(root.transform, false);
+            root.AddComponent<Mover>().Bind(visual, null);
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(LocalCreature)) SaveLocalCreature();
+            var creature = root.AddComponent<CreatureController>();
+            creature.Bind(CreatureStandIn(visual), CreatureResource);
+            return creature;
+        }
+
+        CreatureBody CreatureStandIn(Transform parent)
+        {
+            var body = new GameObject("Stand-in", typeof(Animator)).AddComponent<CreatureBody>();
+            body.transform.SetParent(parent, false);
+            var dark = _toon.Toon("EnemyStandIn", Palette.Indigo);
+            Transform Shape(PrimitiveType type, Vector3 at, Vector3 size, float pitch = 0)
+            {
+                var shape = GameObject.CreatePrimitive(type);
+                UnityEngine.Object.DestroyImmediate(shape.GetComponent<Collider>());
+                shape.transform.SetParent(body.transform, false);
+                shape.transform.SetLocalPositionAndRotation(at, Quaternion.Euler(pitch, 0, 0));
+                shape.transform.localScale = size;
+                shape.GetComponent<Renderer>().sharedMaterial = dark;
+                return shape.transform;
+            }
+            Shape(PrimitiveType.Capsule, new Vector3(0, 0.78f, 0.05f), new Vector3(0.36f, 0.6f, 0.4f), 90);
+            foreach (float x in new[] { -0.12f, 0.12f })
+                foreach (float z in new[] { -0.4f, 0.42f }) Shape(PrimitiveType.Capsule, new Vector3(x, 0.36f, z), new Vector3(0.12f, 0.36f, 0.12f));
+            var head = Shape(PrimitiveType.Sphere, new Vector3(0, 0.98f, 0.88f), new Vector3(0.22f, 0.22f, 0.42f));
+            body.Bind(Array.Empty<AnimationClip>(), body.GetComponentsInChildren<Renderer>(), head);
+            return body;
+        }
+
+        void SaveLocalCreature()
+        {
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(LocalCreature));
+            var clips = AssetDatabase.LoadAllAssetsAtPath(LocalCreature).OfType<AnimationClip>().Where(clip => !clip.name.StartsWith("__preview__")).ToArray();
+            var inOrder = Enum.GetNames(typeof(CreatureClip))
+                .Select(wanted => Array.Find(clips, clip => clip.name == wanted) ?? throw new InvalidOperationException($"{LocalCreature} has no clip {wanted}")).ToArray();
+            var local = new ToonArt(LocalMaterials);
+            var parts = model.GetComponentsInChildren<Renderer>();
+            foreach (var part in parts)
+            {
+                part.sharedMaterials = part.sharedMaterials.Select(m => CreatureMaterial(local, m.name["M_".Length..])).ToArray();
+                if (part is not SkinnedMeshRenderer skin) continue;
+                // A pounce carries the body out of the box of its rest pose, and it would be culled at the edge of the screen.
+                var bounds = skin.localBounds;
+                bounds.Expand(4);
+                skin.localBounds = bounds;
+            }
+            if (!model.TryGetComponent(out Animator animator)) animator = model.AddComponent<Animator>();
+            animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            var mouth = model.GetComponentsInChildren<Transform>().First(bone => bone.name == "Jaw");
+            model.AddComponent<CreatureBody>().Bind(inOrder, parts, mouth);
+            ToonArt.EnsureFolder(LocalCreaturePrefab[..LocalCreaturePrefab.LastIndexOf('/')]);
+            PrefabUtility.SaveAsPrefabAsset(model, LocalCreaturePrefab);
+            UnityEngine.Object.DestroyImmediate(model);
+        }
+
+        static Material CreatureMaterial(ToonArt local, string slot) => slot switch
+        {
+            "Fur" => local.Toon("CreatureFur", Rgb(74, 86, 112), 2, shade: Rgb(151, 148, 178)),
+            "Under" => local.Toon("CreatureUnder", Rgb(168, 172, 184), 2, shade: Rgb(170, 172, 197)),
+            "Dark" => local.Toon("CreatureDark", Rgb(40, 42, 56), 1),
+            "Claw" => local.Toon("CreatureClaw", Rgb(212, 206, 196), 1, shade: Rgb(180, 181, 203)),
+            "Glow" => local.Toon("CreatureGlow", Rgb(120, 214, 255), 0, emission: Rgb(120, 214, 255)),
+            _ => throw new InvalidOperationException("No colour for " + slot),
+        };
 
         /// <summary>It leaves no shadow on the ground.</summary>
         static void HideShadow(Body body)

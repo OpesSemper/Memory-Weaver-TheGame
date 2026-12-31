@@ -26,7 +26,7 @@ namespace MemoryWeaver.Game
         bool _suspended, _enemyHidden;
 
         public PlayerController Player { get; private set; }
-        public EnemyController Enemy { get; private set; }
+        public Foe Enemy { get; private set; }
         public Companion Companion { get; private set; }
 
         public event Action<HitInfo> EnemyWasHit;
@@ -48,7 +48,14 @@ namespace MemoryWeaver.Game
         public float HealthShare => _enemyTarget.health / (float)enemyHealth;
         public bool PlayerForgotten => _playerLeft <= 0;
 
-        public void Initialise(PlayerController player, EnemyController enemy, Companion companion)
+        /// <param name="goal">Health at which the last phase is over.</param>
+        public void Bind(int goal, Bounds ground)
+        {
+            phaseTwoEndsAt = goal;
+            arena = ground;
+        }
+
+        public void Initialise(PlayerController player, Foe enemy, Companion companion)
         {
             Player = player;
             Enemy = enemy;
@@ -105,12 +112,12 @@ namespace MemoryWeaver.Game
 
         public void PlayerHit(uint step)
         {
-            bool onLine = Enemy.IsOpen || Enemy.WeakLine.IsHitFrom(PlayerPosition);
+            bool onLine = Enemy.IsOpen || Enemy.WeakLine && Enemy.WeakLine.IsHitFrom(PlayerPosition);
             bool armoured = _enemyTarget.armour > 0;
             var result = Player.ResolveHit(step, onLine, _enemyTarget);
             _enemyTarget = result.target;
             Vector3 toPlayer = (PlayerPosition - EnemyPosition).normalized;
-            Vector3 contact = EnemyPosition + toPlayer * 0.4f + Vector3.up * 1.25f;
+            Vector3 contact = EnemyPosition + toPlayer * 0.4f + Vector3.up * Enemy.HitHeight;
             var hit = new HitInfo(step, onLine, armoured, result.dealt, contact);
             _hold = hitStopByTier[(int)hit.Tier];
             if (step == 2 && onLine) Enemy.Stagger(50);
@@ -165,7 +172,7 @@ namespace MemoryWeaver.Game
             _enemyTarget.armour = 0;
             _hold = armourBreakStop;
             Enemy.ShoulderMarked = true;
-            Enemy.WeakLine.Hide();
+            if (Enemy.WeakLine) Enemy.WeakLine.Hide();
             Enemy.Stagger(80);
             ArmourBroke?.Invoke();
         }

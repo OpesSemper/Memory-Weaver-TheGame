@@ -3,11 +3,8 @@ using UnityEngine;
 
 namespace MemoryWeaver.Game
 {
-    public enum EnemyState { Scripted, Stalk, Windup, Strike, Recover, Stagger }
-
     /// <summary>Stalks the player, telegraphs, then strikes. Every timer counts fixed ticks.</summary>
-    [RequireComponent(typeof(Mover))]
-    public sealed class EnemyController : MonoBehaviour
+    public sealed class EnemyController : Foe
     {
         [Serializable]
         sealed class Strike
@@ -33,31 +30,21 @@ namespace MemoryWeaver.Game
         [SerializeField] Strike lunge = new() { windup = 42, active = 16, recover = 60, reach = 1.7f, halfAngle = 60, dash = 6.5f, damage = 24, force = 10f };
         [SerializeField] WeakLine weakLine;
 
-        /// <summary>How long before the blow the glint shows. Long enough to react, not only to guess.</summary>
-        public const int GlintTicks = 16;
-
         readonly System.Random _random = new(7);
-        Encounter _encounter;
         Strike _strike;
         Vector3 _velocity;
         int _ticks, _pause, _staggerTicks, _circle = 1;
         bool _spent, _open;
 
-        public event Action WindupStarted;
-        /// <summary>The moment to get ready for a parry.</summary>
-        public event Action Glinted;
-        public event Action StrikeStarted;
+        public override event Action WindupStarted, Glinted, StrikeStarted;
 
-        public Mover Mover { get; private set; }
         public Figure Figure => Mover.Figure;
-        public EnemyState State { get; private set; } = EnemyState.Scripted;
-        public WeakLine WeakLine => weakLine;
-        /// <summary>Thrown off balance by a parry: until it recovers, every hit counts as one on the weak line.</summary>
-        public bool IsOpen => _open && State == EnemyState.Stagger;
-        /// <summary>1 is normal. Higher values shorten pauses and windups.</summary>
-        public float Tempo { get; set; } = 1f;
+        public override WeakLine WeakLine => weakLine;
+        public override bool IsOpen => _open && State == EnemyState.Stagger;
+        public override float HitHeight => 1.25f;
+        public override Vector3 StrikingPoint => Figure.StrikingHand;
 
-        public bool ShoulderMarked
+        public override bool ShoulderMarked
         {
             set
             {
@@ -65,24 +52,21 @@ namespace MemoryWeaver.Game
             }
         }
 
-        public void Initialise(Encounter encounter) => _encounter = encounter;
-
         public void Bind(WeakLine line) => weakLine = line;
 
-        public void SetScripted(bool scripted)
+        public override void SetScripted(bool scripted)
         {
             Enter(scripted ? EnemyState.Scripted : EnemyState.Stalk);
             if (scripted) _velocity = Vector3.zero;
         }
 
-        /// <param name="twist">Degrees to the side that the blow turns the body, from the way the blade came.</param>
-        public void Push(Vector3 direction, float force, float twist = 0)
+        public override void Push(Vector3 direction, float force, float twist = 0)
         {
             Mover.Push(direction.normalized * force);
             Figure.Shove(Quaternion.Euler(0, twist, 0) * direction, force / 5.5f);
         }
 
-        public void Stagger(int ticks)
+        public override void Stagger(int ticks)
         {
             _staggerTicks = ticks;
             _velocity = Vector3.zero;
@@ -91,28 +75,29 @@ namespace MemoryWeaver.Game
             Figure.Play(Poses.Stagger);
         }
 
-        public void Open(int ticks)
+        public override void Open(int ticks)
         {
             Stagger(ticks);
             _open = true;
         }
 
-        /// <summary>A light hit only shakes the enemy when it is not already committed to a strike.</summary>
-        public void Flinch()
+        public override void Flinch()
         {
             if (State is EnemyState.Stalk or EnemyState.Recover) Figure.Play(Poses.EnemyHurt);
         }
 
-        void Awake()
+        public override void Flash(float strength) => Figure.Flash(strength);
+
+        protected override void Awake()
         {
-            Mover = GetComponent<Mover>();
+            base.Awake();
             Figure.Stance = Poses.Looming;
         }
 
         void FixedUpdate()
         {
-            if (_encounter == null) return;
-            if (_encounter.IsHeld)
+            if (Encounter == null) return;
+            if (Encounter.IsHeld)
             {
                 Figure.Paused = true;
                 Mover.Hold();
@@ -183,7 +168,7 @@ namespace MemoryWeaver.Game
                 {
                     // One blow, one outcome: dodging it is not undone when the safe ticks run out.
                     _spent = true;
-                    _encounter.EnemyHit(_strike.damage, _strike.force);
+                    Encounter.EnemyHit(_strike.damage, _strike.force);
                     if (State != EnemyState.Strike) return Vector3.zero;     // parried
                 }
             }
@@ -211,13 +196,6 @@ namespace MemoryWeaver.Game
             if (state != EnemyState.Stalk) return;
             _pause = _random.Next(minPause, maxPause);
             _circle = _random.Next(2) == 0 ? 1 : -1;
-        }
-
-        Vector3 ToPlayer()
-        {
-            Vector3 v = _encounter.PlayerPosition - Mover.Position;
-            v.y = 0;
-            return v;
         }
     }
 }
