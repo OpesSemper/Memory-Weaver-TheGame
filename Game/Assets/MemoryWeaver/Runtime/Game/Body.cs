@@ -14,12 +14,14 @@ namespace MemoryWeaver.Game
         ClavicleR, ScapulaR, DeltoidR, UpperArmRollR, ClavicleL, ScapulaL, DeltoidL, UpperArmRollL,
         PectoralR, LatissimusR, TrapeziusR, DeltoidMuscleR, BicepsR, TricepsR, ForearmOutR, ForearmInR, AbdominalR, GluteR, QuadR, HamstringR, CalfR,
         PectoralL, LatissimusL, TrapeziusL, DeltoidMuscleL, BicepsL, TricepsL, ForearmOutL, ForearmInL, AbdominalL, GluteL, QuadL, HamstringL, CalfL,
+        // Only in bodies whose elbows and knees keep their thickness when they bend.
+        ElbowR, KneeR, ElbowL, KneeL,
     }
 
     /// <summary>
     /// The skeleton of a Blender character. Turns the thirteen joints of a <see cref="Pose"/> into its bones: the spine and
-    /// neck share the bend of their neighbours, each leg reaches for the place of its foot, and <see cref="Flesh"/> adds
-    /// the shoulders and muscles.
+    /// neck share the bend of their neighbours, each leg reaches for the place of its foot, <see cref="Flesh"/> adds
+    /// the shoulders and muscles, and each <see cref="Hinge"/> takes half the bend of its elbow or knee.
     /// </summary>
     public sealed class Body : MonoBehaviour
     {
@@ -37,6 +39,16 @@ namespace MemoryWeaver.Game
         [SerializeField] Renderer[] renderers;
         [SerializeField] GameObject weapon, mark;
         [SerializeField] Flesh flesh = new();
+        [SerializeField] Hinge[] hinges = Array.Empty<Hinge>();
+
+        /// <summary>A bone at an elbow or a knee that turns half as far as the limb below it, so the skin does not fold flat.</summary>
+        [Serializable]
+        public struct Hinge
+        {
+            public Bone bone, upper, lower;
+            [Tooltip("Rotation of the bone in the model at rest, in the axes of its neighbours.")]
+            public Quaternion fromUpper, fromLower;
+        }
 
         public Transform this[Bone bone] => bones[(int)bone];
         /// <summary>How a bone is turned from its place in the resting body, in the world.</summary>
@@ -53,7 +65,7 @@ namespace MemoryWeaver.Game
         public GameObject Mark => mark;
 
         public void Bind(Transform[] skeleton, Quaternion[] restRotations, Vector3 hips, float foot, float knee, Renderer[] parts, GameObject heldWeapon,
-            GameObject lastingMark, Flesh shouldersAndMuscles)
+            GameObject lastingMark, Flesh shouldersAndMuscles, Hinge[] elbowsAndKnees)
         {
             bones = skeleton;
             rest = restRotations;
@@ -64,6 +76,7 @@ namespace MemoryWeaver.Game
             weapon = heldWeapon;
             mark = lastingMark;
             flesh = shouldersAndMuscles;
+            hinges = elbowsAndKnees;
         }
 
         /// <summary>One leg at rest: from the hips to its joint, the thigh and the shin, relative to this object.</summary>
@@ -158,6 +171,8 @@ namespace MemoryWeaver.Game
             Turn(Bone.HandL, F(Joint.HandL));
             Reach(Bone.ThighR, Bone.ShinR, Bone.FootR, legs[0], hips + pelvis * legs[0].joint, right);
             Reach(Bone.ThighL, Bone.ShinL, Bone.FootL, legs[1], hips + pelvis * legs[1].joint, left);
+            foreach (var hinge in hinges)
+                this[hinge.bone].rotation = Quaternion.Slerp(this[hinge.upper].rotation * hinge.fromUpper, this[hinge.lower].rotation * hinge.fromLower, 0.5f);
             flesh.Move(bones);
         }
 

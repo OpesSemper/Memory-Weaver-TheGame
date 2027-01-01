@@ -5,7 +5,11 @@ using UnityEngine.Rendering;
 
 namespace MemoryWeaver.Game
 {
-    /// <summary>The one place of the demo, lit for evening or night, with its marks for actors.</summary>
+    /// <summary>
+    /// The one place of the demo, lit for evening or night, with its marks for actors. Runs after the camera has moved,
+    /// so that the village is back in the same picture in which the camera leaves the granary.
+    /// </summary>
+    [DefaultExecutionOrder(1000)]
     public sealed class Stage : MonoBehaviour
     {
         [Serializable]
@@ -32,6 +36,7 @@ namespace MemoryWeaver.Game
         [SerializeField] Light[] windows = Array.Empty<Light>();
         [SerializeField] LineRenderer[] floorThreads = Array.Empty<LineRenderer>();
         [SerializeField] GameObject doorBlock;
+        [SerializeField] Transform village;
         [SerializeField] Light moonBeam;
         [SerializeField] Light fill;
 
@@ -56,11 +61,15 @@ namespace MemoryWeaver.Game
         public Transform endCompanion;
         public Transform endVillager;
 
+        static readonly Bounds Granary = new(new Vector3(0, 4, 0), new Vector3(11.5f, 12, 17.6f));
+
+        Renderer[] _outside;
+        bool _isOutsideHidden;
         Material _sky;
         float _threads, _lanternBase;
 
         public void Bind(Light sunLight, Material skyMaterial, Look eveningLook, Look nightLook, Light[] lanternLights, Light[] windowLights,
-            LineRenderer[] threads, GameObject door, Light beam, Light arenaFill)
+            LineRenderer[] threads, GameObject door, Light beam, Light arenaFill, Transform villageRoot)
         {
             sun = sunLight;
             sky = skyMaterial;
@@ -72,6 +81,7 @@ namespace MemoryWeaver.Game
             doorBlock = door;
             moonBeam = beam;
             fill = arenaFill;
+            village = villageRoot;
         }
 
         /// <summary>A closed door keeps the fight inside.</summary>
@@ -128,6 +138,16 @@ namespace MemoryWeaver.Game
         }
 
         void OnDestroy() => Destroy(_sky);
+
+        /// <summary>Behind the closed door nobody sees the village, so the fight does not pay for drawing it.</summary>
+        void LateUpdate()
+        {
+            bool isHidden = doorBlock.activeSelf && Camera.main is { } eye && Granary.Contains(eye.transform.position);
+            if (isHidden == _isOutsideHidden) return;
+            _isOutsideHidden = isHidden;
+            _outside ??= village.GetComponentsInChildren<Renderer>(true);
+            foreach (var part in _outside) part.forceRenderingOff = isHidden;
+        }
 
         void Update()
         {

@@ -24,6 +24,37 @@ namespace MemoryWeaver.Tests
         static float Stretch(Body body, Bone muscle) => body.Flesh.Stretch(System.Array.FindIndex(body.Flesh.Groups, group => group.bone == muscle));
 
         [UnityTest]
+        public IEnumerator ElbowsAndKneesShareTheBend()
+        {
+            yield return SceneManager.LoadSceneAsync("Demo");
+            foreach (var behaviour in Object.FindObjectsByType<MonoBehaviour>())
+                if (behaviour is PlayerController or EnemyController or Companion or GameDirector) behaviour.enabled = false;
+            var faults = new List<string>();
+            foreach (var mover in Object.FindObjectsByType<Mover>())
+            {
+                var body = mover.Figure.Body;
+                // How a bone is turned from the pose in which the skin was made.
+                var made = new Dictionary<Transform, Quaternion>();
+                foreach (var skin in body.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    for (int i = 0; i < skin.bones.Length; i++) made[skin.bones[i]] = skin.sharedMesh.bindposes[i].rotation * Quaternion.Inverse(skin.transform.rotation);
+                yield return Take(mover.Figure, (Joint.ForeR, -100, 0, 0), (Joint.ForeL, -100, 0, 0), (Joint.LegR, -80, 0, 0), (Joint.ShinR, 90, 0, 0));
+                foreach (var (joint, upper, lower) in new[]
+                {
+                    (Bone.ElbowR, Bone.UpperArmR, Bone.ForearmR), (Bone.ElbowL, Bone.UpperArmL, Bone.ForearmL),
+                    (Bone.KneeR, Bone.ThighR, Bone.ShinR), (Bone.KneeL, Bone.ThighL, Bone.ShinL),
+                })
+                {
+                    if (!body[joint]) { faults.Add($"{mover.name} has no {joint}"); continue; }
+                    Quaternion Turn(Bone bone) => body[bone].rotation * made[body[bone]];
+                    float whole = Quaternion.Angle(Turn(upper), Turn(lower)), above = Quaternion.Angle(Turn(upper), Turn(joint)), below = Quaternion.Angle(Turn(joint), Turn(lower));
+                    if (Mathf.Abs(above - whole / 2) > 1 || Mathf.Abs(below - whole / 2) > 1) faults.Add($"{mover.name}: of a bend of {whole:0} degrees, {joint} takes {above:0} and leaves {below:0}");
+                    if (joint != Bone.KneeL && whole < 60) faults.Add($"{mover.name}: {joint} bends only {whole:0} degrees");
+                }
+            }
+            Assert.That(faults, Is.Empty);
+        }
+
+        [UnityTest]
         public IEnumerator ShouldersRiseAndMusclesWork()
         {
             yield return SceneManager.LoadSceneAsync("Demo");

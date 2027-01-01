@@ -34,5 +34,5 @@ A layer that does not make the picture better on its own is changed or dropped b
 
 ## Limits
 
-- Frames per second have not been measured with this village.
+- Frames per second of the finished game have not been measured with this village.
 - `build_village.py` and `paint_layers.py`, which made the study pictures, are not in this folder.

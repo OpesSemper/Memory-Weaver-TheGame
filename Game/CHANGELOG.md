@@ -4,11 +4,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [0.6.0] - 2027-01-01
+
 ### Added
 - A village made in Blender: timber houses, layered pines, fence, paved path, hills, red rocks, and grass that
   bends in the wind and under feet.
 - A sky with clouds lit toward the moon or the sun, mist, window light, dust in the air and contact shade.
 - Shoulders and muscles that move with the joints for every human and human-like character, with a new Eren model.
+- Elbows and knees keep their thickness when they bend: a bone at each joint takes half the bend.
 - Slashes start in the hips; the hand follows 80 to 98 ms later.
 - Picture settings in the menu: resolution, full screen or window, VSync, frame limit, sharpness of the 3D
   picture, shadows, anti-aliasing and bloom. They apply at once.
@@ -16,6 +19,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
   and a text editor can change it. A wrong value falls back to its default.
 
 ### Changed
+- The village is not drawn while a fight goes on behind the closed door.
 - Running into a loose sack costs speed instead of stopping the runner dead. Behind the load, a run slows to a
   walking pace.
 - A side cut or a swipe carries loose things to the side of the cut.

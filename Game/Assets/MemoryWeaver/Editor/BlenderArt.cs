@@ -151,6 +151,17 @@ namespace MemoryWeaver.EditorTools
                 bones[i].SetPositionAndRotation(model.transform.TransformPoint(poses[i].GetColumn(3)), model.transform.rotation * poses[i].rotation);
                 rest[i] = poses[i].rotation;
             }
+            var hinges = new List<Body.Hinge>();
+            foreach (var (bone, upper, lower) in new[]
+            {
+                (Bone.ElbowR, Bone.UpperArmR, Bone.ForearmR), (Bone.KneeR, Bone.ThighR, Bone.ShinR),
+                (Bone.ElbowL, Bone.UpperArmL, Bone.ForearmL), (Bone.KneeL, Bone.ThighL, Bone.ShinL),
+            })
+            {
+                if (!bones[(int)bone]) continue;
+                Quaternion From(Bone other) => Quaternion.Inverse(poses[(int)other].rotation) * poses[(int)bone].rotation;
+                hinges.Add(new Body.Hinge { bone = bone, upper = upper, lower = lower, fromUpper = From(upper), fromLower = From(lower) });
+            }
             var arms = new List<Flesh.Shoulder>();
             foreach (var (upper, fore, hand) in new[] { (Bone.UpperArmR, Bone.ForearmR, Bone.HandR), (Bone.UpperArmL, Bone.ForearmL, Bone.HandL) })
             {
@@ -174,7 +185,7 @@ namespace MemoryWeaver.EditorTools
             var mark = markSuffix == null ? null : Array.Find(parts, part => part.name.EndsWith(markSuffix)).gameObject;
             var body = model.AddComponent<Body>();
             body.Bind(bones, rest, poses[(int)Bone.Hips].GetColumn(3), fit.Foot, fit.Knee, parts, sword, mark,
-                bones[(int)Bone.ScapulaL] ? new Flesh(arms.ToArray(), Muscles(path, bones, poses)) : new Flesh());
+                bones[(int)Bone.ScapulaL] ? new Flesh(arms.ToArray(), Muscles(path, bones, poses)) : new Flesh(), hinges.ToArray());
             return body;
         }
 

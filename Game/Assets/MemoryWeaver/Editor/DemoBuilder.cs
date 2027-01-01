@@ -37,17 +37,15 @@ namespace MemoryWeaver.EditorTools
 
         sealed class Assembly
         {
-            readonly StandInArt _art = new();
             readonly BlenderArt _models = new();
             readonly List<Light> _lanterns = new();
             readonly List<Light> _moonlight = new();
             readonly List<Light> _windows = new();
-            Material _wood, _glow;
-            Transform _world;
+            Material _glow;
+            Transform _world, _village;
 
             public void Run()
             {
-                _wood = _art.Toon("Wood", Palette.Leather);
                 _glow = Glow("Glow", Color.white, 1, false);
                 _world = new GameObject("World").transform;
 
@@ -60,7 +58,7 @@ namespace MemoryWeaver.EditorTools
                 var villager = BuildVillager(out var tag);
                 var rig = BuildCamera(stage);
                 BuildPostProcessing();
-                Child<Grass>(_world, "Grass").Bind(BlenderArt.VillagePlaces("Grass"), _models.VillageMaterial("M_Village_Grass"),
+                Child<Grass>(_village, "Grass").Bind(BlenderArt.VillagePlaces("Grass"), _models.VillageMaterial("M_Village_Grass"),
                     new[] { player.GetComponent<Mover>(), enemy.GetComponent<Mover>(), companion.GetComponent<Mover>(), villager });
 
                 var systems = new GameObject("Systems").transform;
@@ -192,14 +190,19 @@ namespace MemoryWeaver.EditorTools
 
             void BuildVillage()
             {
-                var village = Group("Village", _world);
+                var village = _village = Group("Village", _world);
                 _models.VillagePart("SM_Island", village).GetComponentInChildren<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
                 Floor(village, Surface.Dirt, new Vector3(0, -0.86f, 8), new Vector3(80, 1, 80));
                 // A few millimetres above the earth, under the path stones.
                 Floor(village, Surface.Stone, new Vector3(0, -0.405f, 19), new Vector3(3.2f, 0.1f, 18.6f));
                 foreach (string part in new[] { "SM_Flagstones", "SM_Fence", "SM_Pebbles", "SM_RedRocks" }) _models.VillagePart(part, village);
                 // A ramp from the ground up to the floor of the granary.
-                _art.Part(PrimitiveType.Cube, village, new Vector3(0, -0.19f, 10.1f), new Vector3(3.3f, 0.12f, 1.9f), _models.Lit("M_Granary_Floor"), new Vector3(10.5f, 0, 0));
+                var ramp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                UnityEngine.Object.DestroyImmediate(ramp.GetComponent<Collider>());
+                ramp.transform.SetParent(village, false);
+                ramp.transform.SetLocalPositionAndRotation(new Vector3(0, -0.19f, 10.1f), Quaternion.Euler(10.5f, 0, 0));
+                ramp.transform.localScale = new Vector3(3.3f, 0.12f, 1.9f);
+                ramp.GetComponent<Renderer>().sharedMaterial = _models.Lit("M_Granary_Floor");
                 Floor(village, Surface.Wood, new Vector3(0, -0.21f, 10.1f), new Vector3(3.3f, 0.12f, 2.1f), new Vector3(10.5f, 0, 0));
 
                 Bench(village);
@@ -324,7 +327,7 @@ namespace MemoryWeaver.EditorTools
                     line.enabled = false;
                     threads.Add(line);
                 }
-                stage.Bind(sun, sky, evening, night, _lanterns.ToArray(), _windows.ToArray(), threads.ToArray(), door.gameObject, _moonlight[0], _moonlight[1]);
+                stage.Bind(sun, sky, evening, night, _lanterns.ToArray(), _windows.ToArray(), threads.ToArray(), door.gameObject, _moonlight[0], _moonlight[1], _village);
 
                 Transform Mark(string name, float x, float y, float z, float yaw)
                 {
