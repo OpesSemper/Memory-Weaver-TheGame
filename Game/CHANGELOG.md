@@ -4,6 +4,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+## [0.6.1] - 2027-01-01
+
+### Changed
+- Each version is built into its own folder.
+
+### Fixed
+- Eren's rolled cuffs stuck out past the elbow and showed a hole. They now sit above it.
+- Dark specks showed at bent knees.
+- Threads at the enemy's fingertips were also tied to its shins and stretched across the body.
+- The partner's and the villager's sleeves are blunter at a fully bent elbow.
+
 ## [0.6.0] - 2027-01-01
 
 ### Added

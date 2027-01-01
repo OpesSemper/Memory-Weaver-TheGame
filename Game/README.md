@@ -30,7 +30,7 @@ Copy-Item target/release/mw_combat.dll ../../Game/Assets/MemoryWeaver/Plugins/x8
 ## Menus
 
 - **Memory Weaver > Build Demo Scene** makes the scene, the prefabs and the materials again from code.
-- **Memory Weaver > Build Windows Demo** writes `Build/MemoryWeaverDemo/`. Do not hand out the
+- **Memory Weaver > Build Windows Demo** writes `Build/MemoryWeaverDemo_<version>/`. Do not hand out the
   `..._BackUpThisFolder_ButDontShipItWithYourGame` folder inside it.
 - **Memory Weaver > Build Windows Demo With Pilot** writes `Build/PilotDemo/`, which plays itself:
   `MemoryWeaverDemo.exe -pilot <Story|NewCharacter|Fight> <choice 0-2> <seconds per line>`.

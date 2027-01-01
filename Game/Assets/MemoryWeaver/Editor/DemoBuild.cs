@@ -7,10 +7,13 @@ using UnityEngine;
 
 namespace MemoryWeaver.EditorTools
 {
-    /// <summary>Builds the Windows demo with IL2CPP into Game/Build, which git ignores.</summary>
+    /// <summary>
+    /// Builds the Windows demo with IL2CPP into Game/Build, which git ignores. Each version has its own folder, so a new
+    /// build does not break the one that somebody is playing.
+    /// </summary>
     public static class DemoBuild
     {
-        public const string Folder = "Build/MemoryWeaverDemo";
+        static string Folder => "Build/MemoryWeaverDemo_" + PlayerSettings.bundleVersion;
         const string ReportFile = "Build/report.txt";
 
         [MenuItem("Memory Weaver/Build Windows Demo")]
