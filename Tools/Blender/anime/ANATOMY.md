@@ -21,6 +21,26 @@ An arm does not turn in a fixed socket. The socket sits on the shoulder blade, w
 
 Degrees from hanging arms, against the chest. The arm also rolls outward by up to 45 degrees as it rises.
 
+### Bones between the two of a hinge
+
+`Elbow` and `Knee` have skin and no pose of their own: they turn half as far as the joint bends (`Mover.hinges`). The game blends bones in a straight line, and skin that two bones pull at cuts across the corner, so a limb bent by an angle keeps only cos(angle / 2) of its thickness: 71% at 90 degrees, 38% at 135. `anatomy.between` hands what both bones held to the one between them. No point of the skin gets more bones than it had, and skin at the kneecap and the tip of the elbow rides on that bone alone, so it stays round. At the back of the knee the bend is kept short (`anatomy.below_knee`), or skin is tucked into the crease.
+
+Narrowest place left at the joint, as a share of its width at rest, before and after:
+
+| | Eren | Partner | Villager |
+|---|---|---|---|
+| Knee at 90 | .67, .95 | .71, .96 | .71, .96 |
+| Knee at 135 | .35, .85 | .41, .92 | .41, .91 |
+| Elbow at 90 | not measured * | .75, .79 | .79, .88 |
+| Elbow at 145 | not measured * | .60, .74 | .57, .85 |
+| Knee, worst frame of the clips | .61, .93 | .65, .95 | .76, .97 |
+
+\* His rolled cuff and the forearm inside it slide past each other, so a ring of skin has no width to compare. Judged from pictures.
+
+The price is a little more stretched skin in the folds (triangles under half or over twice their size): 1.10% of the partner's surface on average over the clips, 1.06% before. Most of it is the skirt of the coat at the hip. A bone between hips and thigh made that worse, and one at the wrist or ankle changed nothing, so there are none.
+
+The way of working comes from [conceptual-smooth-rigging](https://github.com/gokayfem/conceptual-smooth-rigging) (Gökay Aydoğan, MIT, commit 749eeba, read 2027-01-01): hold the pose that looks wrong, measure the posed surface, find the cause, make the smallest repair, then test whole clips, both sides and poses it was not made for. None of its code, add-ons (GPL) or sample models is used. Its live corrections inside Blender do not reach Unity; bones do.
+
 ## Proportions of an adult
 
 Shares of the height without hair volume.
@@ -128,11 +148,14 @@ It also bends the elbow and compares the muscles with measured ones: over 100 de
 
 It checks the order of a stroke in the three slashes, and that the hand has arrived on the last frame that hits.
 
+It bends a ring of skin round a knee to 90 and 135 degrees with the bone between and without.
+
 Then look at pictures with the arms at 0, 90, 120 and 170, sideways and in front, from the front and the back, with the elbow bent and in a squat.
 
 ## Not covered yet
 
 - Twisting of the forearm, and fingers.
+- The skirt of a coat over a raised thigh: cloth that stretches with the leg instead of falling.
 - Muscles that tense without the joint moving, and flesh that shakes after a hit.
 
 ## Sources

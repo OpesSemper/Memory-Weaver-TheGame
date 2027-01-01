@@ -491,7 +491,8 @@ def body(kind):
     legs = [(.066, .012, .930), (.074, .012, .840), (.086, .010, .700), (.092, .006, .520), (.097, .010, .400), (.101, .014, .260)]
     rad = [(.062, .076), (.074, .084), (.069, .078), (.0540, .0610), (.0540, .0600), (.044, .048)]
     k = 1 + (g - 1) * .7
-    mw.tube(fixed, [mw.spline(legs, i / 18) for i in range(19)], [tuple(c * k for c in mw.spline(rad, i / 18)) for i in range(19)], 20, cap=False)
+    steps = [i / 54 for i in range(55) if not i % 3 or 27 < i < 39]           # closer together where the knee bends
+    mw.tube(fixed, [mw.spline(legs, t) for t in steps], [tuple(c * k for c in mw.spline(rad, t)) for t in steps], 20, cap=False)
     fixed.uv[b0:] = [[F("trousers")(None)] * len(f) for f in fixed.f[b0:]]
 
     def shaft(z0, z1, r0, r1, name, m=8):

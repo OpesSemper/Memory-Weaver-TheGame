@@ -28,6 +28,25 @@ PELVIS = 22                                         # past the hip's own limit t
 ROLL = 45                                           # outward roll of a raised upper arm (LUD)
 BLADE_PLANE = 35                                    # the shoulder blade faces this far forward of straight sideways (LUD 35-41)
 
+# Bones between the two that meet in a hinge. They turn half way, to keep the shape of the skin (see between()).
+HALVES = {"Elbow": ("UpperArm", "Forearm"), "Knee": ("Thigh", "Shin")}
+PLATE = 1.35                                        # how soon skin near the joint lies wholly on that bone; 1 is never but at one point
+
+
+def between(w, side):
+    """Weights {bone: weight} with what both bones of a hinge hold handed to the bone between them, so no point gets more bones than it had.
+
+    Skin that two bones pull at cuts across the corner, and a limb bent by an angle keeps only cos(angle / 2) of its thickness there.
+    """
+    w = dict(w)
+    for half, (a, b) in HALVES.items():
+        a, b = a + side, b + side
+        x, y = w.get(a, 0), w.get(b, 0)
+        if x and y:
+            h = min(x + y, 2 * PLATE * min(x, y))
+            w[a], w[b], w[half + side] = (x + y - h, 0, h) if x > y else (0, x + y - h, h)
+    return w
+
 
 def smooth(t):
     t = min(max(t, 0.0), 1.0)
@@ -41,6 +60,13 @@ def table(rows, x):
         if x <= b:
             return p + (q - p) * (x - a) / (b - a)
     return rows[-1][1]
+
+
+def below_knee(p, knee, thick=.065, long=.068):
+    """Share of the shin in the skin of a leg that hangs, 0 above the knee to 1 below. thick is the radius there, long how far the bend
+    reaches up and down in front. At the back it is short, so that thigh and calf meet in one crease and no skin is tucked in between."""
+    h = long * (1 - .65 * smooth(.5 + (p.y - knee.y) / (1.6 * thick)))
+    return smooth(.5 + (knee.z - p.z) / (2 * h))
 
 
 # How far the girdle has turned from hanging arms, by how high the arm is. About a third of the way up belongs to the shoulder

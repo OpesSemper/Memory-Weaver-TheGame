@@ -47,7 +47,7 @@ def weights(part, co):
     if part == "Hands":
         return {"Hand" + s: 1}
     if part == "Trousers":
-        a, b = ramp(-z, -.79, -.70), ramp(-z, -.47, -.39)
+        a, b = ramp(-z, -.79, -.70), anatomy.below_knee(p, KNEE)
         return {"Hips": 1 - a, "Thigh" + s: a * (1 - b), "Shin" + s: a * b}
     if part == "Socks":
         return {"Shin" + s: 1}
@@ -67,7 +67,14 @@ def girdle(p, nearer, s):
 
 
 def under(part, co):
-    """Where a point of the shirt or the vest lies on the trunk itself. Both take their weights from there, or one would come through the other."""
+    """Where a point of the shirt or the vest lies on the trunk itself, or one of the bandage on the forearm. Both layers take their weights
+    from there, or one would come through the other."""
+    if part in ("Forearms", "Bandage"):
+        flat = Vector((abs(co.x), co.y, co.z))
+        d = (WRIST - ELBOW).normalized()
+        axis = ELBOW + d * (flat - ELBOW).dot(d)
+        p = axis + (flat - axis).normalized() * .024
+        return Vector((math.copysign(p.x, co.x), p.y, p.z))
     if part not in ("Shirt", "Vest"):
         return co
     rx, ry, cy, e = torso_at(min(max(co.z, TORSO[0][0]), TORSO[-1][0]))
@@ -101,5 +108,6 @@ def pose(rig, spec):
     turned = {b.name: rig.pose.bones[b.name].matrix.to_3x3() @ m.rest[b.name].transposed() for b in m.bones if b.name[:-2] not in muscles.GROUPS}
     for s in "LR":
         m.shoulder(turned, s)
+    m.hinges(turned)
     m.write({n: t @ m.rest[n] for n, t in turned.items()}, rig.pose.bones["Hips"].head - m.head["Hips"], bpy.context.scene.frame_current, {})
     bpy.context.view_layer.update()

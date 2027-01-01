@@ -422,7 +422,7 @@ def bandage(part):
     a, b = ELBOW + Vector((-.004, 0, .02)), WRIST
     prof = [(.0275, .0288), (.0238, .0252), (.0208, .0227), (.0186, .0209)]
     pts = [a.lerp(b, .47 + .50 * i / 20) + Vector((.002 * math.sin(math.pi * (.47 + .5 * i / 20)), 0, 0)) for i in range(21)]
-    r = [tuple(c + (.0006 if i % 3 else 0) for c in mw.spline(prof, i / 20)) for i in range(21)]
+    r = [tuple(c + (.0020 if i % 3 else .0014) for c in mw.spline(prof, i / 20)) for i in range(21)]
     mw.tube(part, pts, r, 24)
 
 
@@ -481,15 +481,16 @@ def leg(part):
         (.0540, .014, .872, .0540, .062), (.0590, .014, .800, .0600, .066), (.0620, .014, .735, .0635, .071), (.0680, .014, .660, .0605, .070), (.0730, .012, .560, .0560, .066),
         (.0785, .010, .450, .0500, .059), (.0835, .010, .370, .0490, .056), (.0910, .012, .280, .0500, .057), (.0985, .014, .198, .0530, .060)]
     pts, rs = [], []
-    for i in range(41):
-        x, y, z, rx, ry = mw.spline(prof, i / 40)
+    steps = [i / 80 for i in range(81) if not i % 2 or 42 < i < 58]           # closer together where the knee bends
+    for t in steps:
+        x, y, z, rx, ry = mw.spline(prof, t)
         pts.append((x, y, z)); rs.append((rx, ry))
 
-    def crease(u, t):
-        front = max(0, math.cos(2 * math.pi * u))
+    def crease(u, row):
+        t, front = steps[round(row * (len(steps) - 1))], max(0, math.cos(2 * math.pi * u))
         press = .035 * front ** 14 + .025 * max(0, -math.cos(2 * math.pi * u)) ** 14
         return 1 + press + .022 * math.sin(u * 12 + t * 40) * math.exp(-((t - .57) / .09) ** 2)
-    mw.tube(part, pts, rs, 36, vs=[1 - i / 40 for i in range(41)], cap=False, mod=crease)
+    mw.tube(part, pts, rs, 36, vs=[1 - t for t in steps], cap=False, mod=crease)
 
 
 def sock(part):

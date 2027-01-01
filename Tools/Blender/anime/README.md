@@ -21,17 +21,17 @@ blender -b --factory-startup -P build_body.py      -- --tex <tex> --sheet <out> 
 
 ## Using the files in Unity
 
-Checked in Unity 6000.7.1f1 with URP: scale 1, no root rotation, clips and lengths as listed. The shoulder and muscle bones came later and have only been checked by importing the FBX into Blender again.
+Checked in Unity 6000.7.1f1 with URP: scale 1, no root rotation, clips and lengths as listed. The shoulder, muscle, elbow and knee bones came later and have only been checked by importing the FBX into Blender again.
 
 **Import.** Characters (`PC_*`, `CH_*`): Generic rig, animation on, normals imported, 4 bones per vertex. A clip is named `RIG_X|RIG_X|Clip`: keep the part after the last `|`. Loop Idle, Guard, Walk, Run, Worried, SitTie. Scenery (`SM_*`): no rig, no animation. `*_N.png` is a normal map, `*_M.png` is not sRGB, `T_PC_Fixed` and `T_PC_Skin` are swatches (point filter, no mips, no compression).
 
 | File | Height | Triangles | Clips (60 fps, frames) |
 |---|---|---|---|
-| PC_Partner | 1.72 m | about 57k for one look, 135k in the file | Idle 180, Walk 64, Run 40, Guard 120, Attack1 30, Attack2 32, Attack3 48, Dodge 26, Hurt 25, Reach 21, Kneel 30 |
-| CH_Eren | 1.53 m | 48k | Idle 180, Walk 58, Run 36, Cast 84, Worried 150, GiveHand 102 |
-| CH_Villager | 1.76 m | 60k | Idle 200, Walk 66, SitTie 120, Shout 120 |
+| PC_Partner | 1.72 m | about 58k for one look, 136k in the file | Idle 180, Walk 64, Run 40, Guard 120, Attack1 30, Attack2 32, Attack3 48, Dodge 26, Hurt 25, Reach 21, Kneel 30 |
+| CH_Eren | 1.53 m | 49k | Idle 180, Walk 58, Run 36, Cast 84, Worried 150, GiveHand 102 |
+| CH_Villager | 1.76 m | 61k | Idle 200, Walk 66, SitTie 120, Shout 120 |
 
-Clips play in place. All characters have the same 51 bones: 17 of the body (`Hips`, `Spine`, `Chest`, `Neck`, `Head`, and `UpperArm`, `Forearm`, `Hand`, `Thigh`, `Shin`, `Foot` with `_L` or `_R`) and 17 more on each side: `Clavicle`, `Scapula`, `Deltoid`, `UpperArmRoll` and the 13 muscles listed in [ANATOMY.md](ANATOMY.md). Clips move them; those of the muscles have scale curves, so keep scale on when importing. Code that poses the bones itself has to move them too, as `Mover.shoulder` and `Mover.flex` in `motion.py` do. Without the first the shoulders stay down; without the second the muscles stay as they are at rest and nothing breaks. Unity's prefab pose is the first clip, not the bind pose.
+Clips play in place. All characters have the same 55 bones: 17 of the body (`Hips`, `Spine`, `Chest`, `Neck`, `Head`, and `UpperArm`, `Forearm`, `Hand`, `Thigh`, `Shin`, `Foot` with `_L` or `_R`) and 19 more on each side: `Clavicle`, `Scapula`, `Deltoid`, `UpperArmRoll`, `Elbow`, `Knee` and the 13 muscles listed in [ANATOMY.md](ANATOMY.md). Clips move them; those of the muscles have scale curves, so keep scale on when importing. Code that poses the bones itself has to move them too, as `Mover.shoulder`, `Mover.hinges` and `Mover.flex` in `motion.py` do. Without the first the shoulders stay down; without the second knees and elbows break, because their skin hangs on `Knee` and `Elbow`; without the third the muscles stay as they are at rest and nothing breaks. Unity's prefab pose is the first clip, not the bind pose.
 
 **Partner's parts.** One renderer per part and colour slot: `PC_Body_A`, `PC_Face_01`, `PC_Hair_03`, `PC_Outfit_01_A`, then `_Skin`, `_Hair`, `_Eye`, `_ClothMain`, `_ClothTrim` or `_Fixed`. The outfit's letter follows the body. Set the picked colour as the material's base colour over `T_PC_Skin`, `T_PC_Hair`, `T_PC_Iris` or `T_PC_Cloth`; `_Fixed` stays white over `T_PC_Fixed`.
 

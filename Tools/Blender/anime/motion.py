@@ -36,6 +36,8 @@ def skeleton(name, spine, limbs):
     bpy.context.scene.collection.objects.link(ob)
     bpy.context.view_layer.objects.active = ob
     bpy.ops.object.mode_set(mode="EDIT")
+    at = {l[0]: Vector(l[2]) for l in limbs}
+    limbs = [*limbs, *((half, a, at[b], at[b] + Vector((0, -.04, 0))) for half, (a, b) in anatomy.HALVES.items() if a in at and b in at)]
     paired = {l[0] for l in limbs}
     spec = list(spine)
     for side, m in (("_L", 1), ("_R", -1)):
@@ -57,7 +59,8 @@ def bind(rig, obs, weights):
         zone = o.data.attributes.get("zone")
         groups = {}
         for v in o.data.vertices:
-            w = {n: x for n, x in weights(o, v.co, round(zone.data[v.index].value) if zone else 0).items() if x > .004}
+            w = anatomy.between(weights(o, v.co, round(zone.data[v.index].value) if zone else 0), "_L" if v.co.x > 0 else "_R")
+            w = {n: x for n, x in w.items() if x > .004}
             total = sum(w.values())
             for n, x in w.items():
                 groups.setdefault(n, []).append((v.index, x / total))
@@ -154,6 +157,7 @@ class Mover:
             for s in "LR":
                 self.shoulder(turned, s)
             self.pelvis(turned)
+        self.hinges(turned)
         G = {n: m @ self.rest[n] for n, m in turned.items()}
         offset = Vector((-hip.x, -hip.z, hip.y)) * self.leg
         place = self.positions(G, offset)
@@ -174,6 +178,12 @@ class Mover:
             down = math.radians(62) * smooth(lift / .40)      # toes trail when the foot is off the floor
             G["Foot_" + s] = Matrix.Rotation(yaw, 3, "Z") @ Matrix.Rotation(down, 3, "X") @ self.rest["Foot_" + s]
         return G, offset
+
+    def hinges(self, turned):
+        for half, pair in anatomy.HALVES.items():
+            for s in "LR":
+                if f"{half}_{s}" in self.bones:
+                    turned[f"{half}_{s}"] = anatomy.halfway(*(turned[f"{n}_{s}"] for n in pair))
 
     def pelvis(self, turned):
         """Tips the pelvis forward when a thigh is further back than a hip goes. Legs and chest stay where the pose put them."""

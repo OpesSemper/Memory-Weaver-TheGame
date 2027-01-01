@@ -139,6 +139,22 @@ def strokes():
         check(late < .01, f"{name}: the blade has arrived on frame {end}")
 
 
+def hinges():
+    """A limb keeps its thickness through a deep bend. Rings of skin round a knee are bent as the game bends them, with and without the bone between."""
+    r = .065
+    for bend, least in ((90, .9), (135, .8)):
+        shin = Matrix.Rotation(math.radians(bend), 3, "X")
+        turn = {"Thigh_L": Matrix.Identity(3), "Shin_L": shin, "Knee_L": anatomy.halfway(Matrix.Identity(3), shin)}
+        kept = []
+        for hand in (anatomy.between, lambda w, side: w):
+            def put(y, z):
+                p = Vector((0, y, z))
+                low = anatomy.below_knee(p, Vector(), r)
+                return sum((turn[n] @ p * x for n, x in hand({"Thigh_L": 1 - low, "Shin_L": low}, "_L").items()), Vector())
+            kept.append(min((put(-r, z / 200) - put(r, z / 200)).length / (2 * r) for z in range(-20, 21)))
+        check(kept[0] >= least > kept[1], f"knee bent {bend}: {kept[0]:.0%} of its thickness is left ({kept[1]:.0%} without the bone between)")
+
+
 def shares():
     """Weights for finished bodies: they add up, the head stays out of it, and the shoulder top goes with the girdle."""
     s = anatomy.Shoulder((.150, .016, 1.366), (.210, .022, 1.050), (.250, -.004, .810), 1.72)
@@ -186,6 +202,7 @@ if __name__ == "__main__":
     bpy.ops.wm.read_factory_settings(use_empty=True)
     rhythm()
     shares()
+    hinges()
     flesh()
     strokes()
     adult("Partner", "A", 1.72, clips.partner)
