@@ -21,7 +21,7 @@ blender -b --factory-startup -P build_body.py      -- --tex <tex> --sheet <out> 
 
 ## Using the files in Unity
 
-Checked in Unity 6000.7.1f1 with URP: scale 1, no root rotation, clips and lengths as listed. The shoulder, muscle, elbow and knee bones came later and have only been checked by importing the FBX into Blender again.
+Checked in Unity 6000.7.1f1 with URP: scale 1, no root rotation, clips and lengths as listed. The shoulder, muscle, elbow and knee bones came later; the game has all of them since demo 0.6.0. Models changed after that have only been checked by importing the FBX into Blender again.
 
 **Import.** Characters (`PC_*`, `CH_*`): Generic rig, animation on, normals imported, 4 bones per vertex. A clip is named `RIG_X|RIG_X|Clip`: keep the part after the last `|`. Loop Idle, Guard, Walk, Run, Worried, SitTie. Scenery (`SM_*`): no rig, no animation. `*_N.png` is a normal map, `*_M.png` is not sRGB, `T_PC_Fixed` and `T_PC_Skin` are swatches (point filter, no mips, no compression).
 
