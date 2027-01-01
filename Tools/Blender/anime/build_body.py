@@ -37,7 +37,7 @@ GRIP = .85
 
 class Body(ub.UpperBody):
     """The whole body as one skin, neck to toes, hands left out."""
-    plain, even, belt = ub.BONES + ("Thigh", "Shin", "Foot"), 6, (-2, -1)
+    plain, even, belt = ub.BONES + ("Knee", "Foot"), 6, (-2, -1)
     flank = .024
     fans = {"Trapezius": .3, "Pectoral": .7, "Latissimus": .6, "DeltoidMuscle": .7}
 
@@ -79,10 +79,10 @@ class Body(ub.UpperBody):
         # a leg starts at a line from the crotch up to the outer hip, lower at the back
         line = H[2] - .030 * k + (x - H[0]) * .55 - np.maximum(y - H[1], 0) * .55
         thigh = np.maximum(so.step(.055 * k, -.060 * k, z - line) * so.step(-.001, .024 * k, x), so.step(H[2] - .060 * k, H[2] - .110 * k, z)) * (w[:, 0] > .5)
-        shin, foot = so.step(K[2] + .048 * k, K[2] - .048 * k, z), so.step(A[2] + .030 * k, A[2] - .030 * k, z)
+        foot = so.step(A[2] + .030 * k, A[2] - .030 * k, z)
         hips = w[:, 0].copy()
         w[:, 0] *= 1 - thigh
-        return np.column_stack([w, hips * thigh * (1 - shin), hips * thigh * shin * (1 - foot), hips * thigh * shin * foot])
+        return np.column_stack([w, hips * thigh * (1 - foot), hips * thigh * foot])
 
 
 def suit(p):

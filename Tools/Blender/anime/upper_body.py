@@ -11,7 +11,7 @@ import solid as so
 from muscles import GROUPS
 
 HELD, FORWARD = 62, 30          # how the arms are held while the shape is made: height from hanging, and forward of sideways
-BONES = ("Hips", "Spine", "Chest", "Clavicle", "Scapula", "Deltoid", "UpperArmRoll", "UpperArm", "Forearm")
+BONES = ("Hips", "Spine", "Chest", "Clavicle", "Scapula", "Deltoid", "UpperArmRoll", "Elbow")           # Elbow: the arm on both sides of it
 MIDDLE = {"Hips", "Spine", "Chest"}             # one of each, all others come in pairs
 
 
@@ -34,6 +34,7 @@ class UpperBody:
         muscles: moves the skin over them (see muscles.py). grip: how much of that comes through, less under loose cloth."""
         self.trunk, self.sleeve, self.g = so.trunk(cuts), sleeve, girth
         self.move, self.muscles, self.grip = shoulder.raised(HELD, FORWARD), muscles, grip
+        self.move["Elbow"] = self.move["UpperArm"]                   # held straight
         self.bones = self.plain + (tuple(GROUPS) if muscles else ())
         if muscles:
             self.move.update(muscles.move(self.move))
@@ -111,11 +112,10 @@ class UpperBody:
         rear = step(-.015, .045, y) * step(top + .010, top - .070, z)
         roof = step(self.roof[0] - .028, self.roof[0] + .012, x)
         blade = np.maximum(rear, roof)
-        bent = step(self.upper - .040, self.upper + .040, down)
         a, b = step(.97, 1.07, z), step(1.10, 1.23, z)
         still = (1 - leave) * (1 - lift)
         out = np.stack([still * (1 - a), still * a * (1 - b), still * a * b, (1 - leave) * lift * (1 - blade), (1 - leave) * lift * blade,
-                        leave - onto, onto * (1 - rolled), onto * rolled * (1 - bent), onto * rolled * bent], 1)
+                        leave - onto, onto * (1 - rolled), onto * rolled], 1)
         return out / out.sum(1)[:, None]
 
     def rest(self, p, n, layer="cloth", w=None):

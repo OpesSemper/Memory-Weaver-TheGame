@@ -41,14 +41,13 @@ def weights(part, co):
         return {"UpperArm" + s: 1}
     if part in ("Forearms", "Bandage"):
         d = WRIST - ELBOW
-        t = (p - ELBOW).dot(d) / d.length_squared
-        a, b = ramp(t, -.10, .08), ramp(t, .92, 1.05)
-        return {"UpperArm" + s: 1 - a, "Forearm" + s: a * (1 - b), "Hand" + s: a * b}
+        b = ramp((p - ELBOW).dot(d) / d.length_squared, .92, 1.05)
+        return {"Elbow" + s: 1 - b, "Hand" + s: b}
     if part == "Hands":
         return {"Hand" + s: 1}
     if part == "Trousers":
-        a, b = ramp(-z, -.79, -.70), anatomy.below_knee(p, KNEE)
-        return {"Hips": 1 - a, "Thigh" + s: a * (1 - b), "Shin" + s: a * b}
+        a = ramp(-z, -.79, -.70)
+        return {"Hips": 1 - a, "Knee" + s: a}
     if part == "Socks":
         return {"Shin" + s: 1}
     if part in ("Boots", "Tongues", "Soles", "Laces"):

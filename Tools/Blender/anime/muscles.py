@@ -32,7 +32,7 @@ GROUPS = {"Pectoral": "Chest", "Latissimus": "Chest", "Trapezius": "Clavicle", "
 # A boy of 12 against an adult of the same build scaled down to his height. RAB for the arm, OBR for the thigh; the rest gets the mean.
 CHILD, CHILD_MASS = {"Deltoid": .55, "Triceps": .72, "Biceps": .80, "Brachialis": .80, "Quad": .80}, .72
 # whose skin a group may move: the arm hangs beside the trunk, and neither must pull at the other
-ARM, LEG = {"Scapula", "Deltoid", "UpperArmRoll", "UpperArm", "Forearm"}, {"Hips", "Thigh", "Shin", "Foot"}
+ARM, LEG = {"Scapula", "Deltoid", "UpperArmRoll", "UpperArm", "Forearm", "Elbow"}, {"Hips", "Thigh", "Shin", "Foot", "Knee"}
 TRUNK = {"Hips", "Spine", "Chest", "Neck", "Clavicle", "Scapula", "Deltoid"}
 REGION = {**{g: TRUNK for g in ("Pectoral", "Latissimus", "Trapezius", "Abdominal")}, **{g: ARM for g in ("DeltoidMuscle", "Biceps", "Triceps", "ForearmOut", "ForearmIn")},
           **{g: LEG for g in ("Glute", "Quad", "Hamstring", "Calf")}}

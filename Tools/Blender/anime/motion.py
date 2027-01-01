@@ -37,7 +37,7 @@ def skeleton(name, spine, limbs):
     bpy.context.view_layer.objects.active = ob
     bpy.ops.object.mode_set(mode="EDIT")
     at = {l[0]: Vector(l[2]) for l in limbs}
-    limbs = [*limbs, *((half, a, at[b], at[b] + Vector((0, -.04, 0))) for half, (a, b) in anatomy.HALVES.items() if a in at and b in at)]
+    limbs = [*limbs, *((half, a, at[b], at[b] + Vector((0, -.04, 0))) for half, (a, b, _) in anatomy.HALVES.items() if a in at and b in at)]
     paired = {l[0] for l in limbs}
     spec = list(spine)
     for side, m in (("_L", 1), ("_R", -1)):
@@ -53,14 +53,37 @@ def skeleton(name, spine, limbs):
     return ob
 
 
+def hinged(rig):
+    """A function (weights, place) that shares out what a point has on "Elbow" and "Knee" between the three bones of the joint."""
+    bones, joints = rig.data.bones, {}
+    for half, (upper, lower, corner) in anatomy.HALVES.items():
+        for s in ("_L", "_R"):
+            if half + s in bones:
+                a, b = bones[upper + s], bones[lower + s]
+                down = ((a.tail_local - a.head_local).normalized() + (b.tail_local - b.head_local).normalized()).normalized()
+                out = Vector((0, corner, 0))
+                joints[half + s] = b.head_local, down, (out - down * out.dot(down)).normalized(), (upper + s, half + s, lower + s)
+
+    def share(w, co):
+        for half in joints.keys() & w.keys():
+            at, down, out, names = joints[half]
+            whole = w.pop(half)
+            for n, x in zip(names, anatomy.fold((co - at).dot(down), (co - at).dot(out))):
+                w[n] = w.get(n, 0) + x * whole
+        fifth = sorted(w.values())[-5] if len(w) > 4 else 0         # the game reads four bones a point, and no jump where one drops out
+        return {n: x - fifth for n, x in w.items() if x - fifth > .004}
+    return share
+
+
 def bind(rig, obs, weights):
-    """weights(object, vertex, zone) gives {bone: weight}. zone is the value the build script stored, 0 where it stored none."""
+    """weights(object, vertex, zone) gives {bone: weight}. zone is the value the build script stored, 0 where it stored none.
+    What it gives to Elbow or Knee is for the whole limb on both sides of the joint (see anatomy.fold)."""
+    share = hinged(rig)
     for o in obs:
         zone = o.data.attributes.get("zone")
         groups = {}
         for v in o.data.vertices:
-            w = anatomy.between(weights(o, v.co, round(zone.data[v.index].value) if zone else 0), "_L" if v.co.x > 0 else "_R")
-            w = {n: x for n, x in w.items() if x > .004}
+            w = share(dict(weights(o, v.co, round(zone.data[v.index].value) if zone else 0)), v.co)
             total = sum(w.values())
             for n, x in w.items():
                 groups.setdefault(n, []).append((v.index, x / total))
@@ -180,7 +203,7 @@ class Mover:
         return G, offset
 
     def hinges(self, turned):
-        for half, pair in anatomy.HALVES.items():
+        for half, (*pair, _) in anatomy.HALVES.items():
             for s in "LR":
                 if f"{half}_{s}" in self.bones:
                     turned[f"{half}_{s}"] = anatomy.halfway(*(turned[f"{n}_{s}"] for n in pair))

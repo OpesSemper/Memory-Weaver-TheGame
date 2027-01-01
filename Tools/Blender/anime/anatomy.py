@@ -28,24 +28,28 @@ PELVIS = 22                                         # past the hip's own limit t
 ROLL = 45                                           # outward roll of a raised upper arm (LUD)
 BLADE_PLANE = 35                                    # the shoulder blade faces this far forward of straight sideways (LUD 35-41)
 
-# Bones between the two that meet in a hinge. They turn half way, to keep the shape of the skin (see between()).
-HALVES = {"Elbow": ("UpperArm", "Forearm"), "Knee": ("Thigh", "Shin")}
-PLATE = 1.35                                        # how soon skin near the joint lies wholly on that bone; 1 is never but at one point
+# Bones between the two that meet in a hinge, and which way its corner points at rest, along Y: the tip of the elbow back, the
+# kneecap forward. They turn half way. A weight given to one of them stands for the whole limb: fold() shares it out.
+HALVES = {"Elbow": ("UpperArm", "Forearm", 1), "Knee": ("Thigh", "Shin", -1)}
+CORNER, CREASE = 55, 80         # degrees from the line that halves the joint to where the limb is straight again, outside and inside
+DEEP = .065                     # but inside no further along the limb than this, or the whole calf would go soft
+ROUND = .65                     # the most that the bone between holds outside. With all of it the corner would stand out as a point
 
 
-def between(w, side):
-    """Weights {bone: weight} with what both bones of a hinge hold handed to the bone between them, so no point gets more bones than it had.
+def fold(past, out):
+    """Shares (upper bone, the one between, lower bone) of a point by a hinge, metres past the joint along the limb and out toward the corner.
 
-    Skin that two bones pull at cuts across the corner, and a limb bent by an angle keeps only cos(angle / 2) of its thickness there.
+    Skin that two bones pull at cuts across the corner, and a limb bent by an angle keeps only cos(angle / 2) of its thickness there. Around
+    the corner it has to stretch and inside to gather. Shared out by the angle round the joint, and evenly inside, it gathers instead of
+    folding over itself up to a bend of about 100 degrees.
     """
-    w = dict(w)
-    for half, (a, b) in HALVES.items():
-        a, b = a + side, b + side
-        x, y = w.get(a, 0), w.get(b, 0)
-        if x and y:
-            h = min(x + y, 2 * PLATE * min(x, y))
-            w[a], w[b], w[half + side] = (x + y - h, 0, h) if x > y else (0, x + y - h, h)
-    return w
+    turn = math.degrees(math.atan2(past, abs(out)))
+    if out > 0:
+        low, most = smooth(.5 + turn / (2 * CORNER)), ROUND
+    else:
+        low, most = min(max(.5 + turn / (2 * min(CREASE, math.degrees(math.atan2(DEEP, -out)))), 0), 1), 1
+    half = min(2 * low, 2 - 2 * low, most)
+    return 1 - low - half / 2, half, low - half / 2
 
 
 def smooth(t):
@@ -60,13 +64,6 @@ def table(rows, x):
         if x <= b:
             return p + (q - p) * (x - a) / (b - a)
     return rows[-1][1]
-
-
-def below_knee(p, knee, thick=.065, long=.068):
-    """Share of the shin in the skin of a leg that hangs, 0 above the knee to 1 below. thick is the radius there, long how far the bend
-    reaches up and down in front. At the back it is short, so that thigh and calf meet in one crease and no skin is tucked in between."""
-    h = long * (1 - .65 * smooth(.5 + (p.y - knee.y) / (1.6 * thick)))
-    return smooth(.5 + (knee.z - p.z) / (2 * h))
 
 
 # How far the girdle has turned from hanging arms, by how high the arm is. About a third of the way up belongs to the shoulder

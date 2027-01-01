@@ -76,8 +76,9 @@ class Part:
             self.uv2 += [u[::-1] for u in self.uv2]
         return self
 
-    def build(self, name, mat, thickness=0.0, outline=0.002, normals=None, weld=True, line=None, keep=1.0):
-        """keep below 1 thins the triangles for the game; the full mesh still supplies the shading normals."""
+    def build(self, name, mat, thickness=0.0, outline=0.002, normals=None, weld=True, line=None, keep=1.0, firm=None):
+        """keep below 1 thins the triangles for the game; the full mesh still supplies the shading normals. firm(point): whether the mesh
+        stays as it is there, as at a joint, where long thin triangles would show as lines once it bends."""
         me = bpy.data.meshes.new(name)
         me.from_pydata(self.v, [], self.f)
         for layer, data in (("UVMap", self.uv), ("UV2", self.uv2)):
@@ -107,7 +108,12 @@ class Part:
             full = [(v.co.copy(), v.normal.copy()) for v in ob.data.vertices]
             m = ob.modifiers.new("Thin", "DECIMATE")
             m.ratio, m.use_symmetry, m.symmetry_axis = keep, min(x for x, _, _ in self.v) < -1e-4, "X"
+            if firm:
+                g = ob.vertex_groups.new(name="Firm")
+                g.add([v.index for v in ob.data.vertices if firm(v.co)], 1, "REPLACE")
+                m.vertex_group, m.invert_vertex_group, m.vertex_group_factor = g.name, True, 10
             apply_modifiers(ob)
+            ob.vertex_groups.clear()
         if outline:
             hull(ob, outline, line or (38, 30, 32))
         if normals:

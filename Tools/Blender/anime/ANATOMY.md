@@ -23,21 +23,31 @@ Degrees from hanging arms, against the chest. The arm also rolls outward by up t
 
 ### Bones between the two of a hinge
 
-`Elbow` and `Knee` have skin and no pose of their own: they turn half as far as the joint bends (`Mover.hinges`). The game blends bones in a straight line, and skin that two bones pull at cuts across the corner, so a limb bent by an angle keeps only cos(angle / 2) of its thickness: 71% at 90 degrees, 38% at 135. `anatomy.between` hands what both bones held to the one between them. No point of the skin gets more bones than it had, and skin at the kneecap and the tip of the elbow rides on that bone alone, so it stays round. At the back of the knee the bend is kept short (`anatomy.below_knee`), or skin is tucked into the crease.
+`Elbow` and `Knee` have skin and no pose of their own: they turn half as far as the joint bends (`Mover.hinges`). The game blends bones in a straight line, and skin that two bones pull at cuts across the corner, so a limb bent by an angle keeps only cos(angle / 2) of its thickness: 71% at 90 degrees, 38% at 135.
 
-Narrowest place left at the joint, as a share of its width at rest, before and after:
+A weight function gives a whole limb to `Elbow` or `Knee`; `motion.bind` shares it out between the three bones by the angle round the joint (`anatomy.fold`):
+
+- Outside, at the kneecap and the tip of the elbow, the bone between holds at most 65%. With all of it the corner stood out as a point from 130 degrees on.
+- Inside, the bend is spread evenly, so the skin gathers instead of folding over itself. Where it did, the game's outline showed as dark specks.
+- Layers worn over each other bend by the same rule and stay in order.
+
+What bends needs an even mesh. Thinned to long triangles, it shows them as lines: `Part.build(firm=...)` leaves the mesh whole at a joint. A stiff cuff belongs beside a joint, not on it: Eren's sleeves end 3.8 cm above the elbow.
+
+Narrowest place left at the joint, as a share of its width at rest, without these bones and with them:
 
 | | Eren | Partner | Villager |
 |---|---|---|---|
-| Knee at 90 | .67, .95 | .71, .96 | .71, .96 |
-| Knee at 135 | .35, .85 | .41, .92 | .41, .91 |
-| Elbow at 90 | not measured * | .75, .79 | .79, .88 |
-| Elbow at 145 | not measured * | .60, .74 | .57, .85 |
-| Knee, worst frame of the clips | .61, .93 | .65, .95 | .76, .97 |
+| Knee at 90 | .67, .89 | .71, .91 | .71, .91 |
+| Knee at 135 | .35, .78 | .41, .81 | .41, .81 |
+| Elbow at 90 | *, .82 | .75, .78 | .79, .88 |
+| Elbow at 145 | *, .81 | .60, .73 | .57, .82 |
+| Knee, worst frame of the clips | .61, .87 | .65, .89 | .76, .92 |
 
-\* His rolled cuff and the forearm inside it slide past each other, so a ring of skin has no width to compare. Judged from pictures.
+\* His elbow was hidden in the cuff, and no ring of skin could be compared.
 
-The price is a little more stretched skin in the folds (triangles under half or over twice their size): 1.10% of the partner's surface on average over the clips, 1.06% before. Most of it is the skirt of the coat at the hip. A bone between hips and thigh made that worse, and one at the wrist or ankle changed nothing, so there are none.
+Skin at the knee that is turned over, in square centimetres at 110 degrees: Eren 104 without, 19 with; partner 19 and 8; villager 31 and 21. At 90 degrees it is 3 or less. Past about 100 degrees thigh and calf press into each other, and some of it stays.
+
+Most of the stretched skin (triangles under half or over twice their size, 1.07% of the partner's surface on average over the clips) is the skirt of the coat at the hip. A bone between hips and thigh made that worse, and one at the wrist or ankle changed nothing, so there are none.
 
 The way of working comes from [conceptual-smooth-rigging](https://github.com/gokayfem/conceptual-smooth-rigging) (Gökay Aydoğan, MIT, commit 749eeba, read 2027-01-01): hold the pose that looks wrong, measure the posed surface, find the cause, make the smallest repair, then test whole clips, both sides and poses it was not made for. None of its code, add-ons (GPL) or sample models is used. Its live corrections inside Blender do not reach Unity; bones do.
 
@@ -148,7 +158,7 @@ It also bends the elbow and compares the muscles with measured ones: over 100 de
 
 It checks the order of a stroke in the three slashes, and that the hand has arrived on the last frame that hits.
 
-It bends a ring of skin round a knee to 90 and 135 degrees with the bone between and without.
+It bends a slice through a knee to 90, 100 and 135 degrees, with the bone between and without, and measures its thickness and how much of its side folds over itself.
 
 Then look at pictures with the arms at 0, 90, 120 and 170, sideways and in front, from the front and the back, with the elbow bent and in a squat.
 

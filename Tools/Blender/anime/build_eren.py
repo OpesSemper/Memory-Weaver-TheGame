@@ -383,20 +383,23 @@ ELBOW = SHOULDER + Vector((.0645, 0, -.259)).normalized() * anatomy.CHILD["upper
 WRIST = ELBOW + Vector((.048, -.014, -.170)).normalized() * anatomy.CHILD["forearm"] * TALL
 
 
+ROLLED = .038               # the sleeves are rolled up to this far above the elbow, so that it bends free of the cuff
+
+
 def arm_pts(a, b, n, bow=0.0):
     return [a.lerp(b, i / n) + Vector((bow * math.sin(math.pi * i / n), 0, 0)) for i in range(n + 1)]
 
 
 def sleeve(part, cuff):
     prof = [(.018, .020), (.0325, .038), (.0355, .042), (.0360, .042), (.0365, .041), (.039, .042), (.042, .045)]
-    pts = arm_pts(SHOULDER, ELBOW + Vector((-.003, 0, .012)), 24, .010)
+    d = (ELBOW - SHOULDER).normalized()
+    pts = arm_pts(SHOULDER, ELBOW + Vector((-.003, 0, .012)) - d * ROLLED, 24, .010)
 
     def crease(u, t):
         return 1 + 0.030 * math.sin(2 * math.pi * (u * 2 + t * 1.3)) * mw.smooth(t * 2) + 0.045 * math.sin(t * 24 + u * 9) * mw.smooth((t - .62) * 3)
     mw.tube(part, pts, [mw.spline(prof, i / 24) for i in range(25)], 28, mod=crease)
     # rolled cuff: a thick band folded over, wider at its lower lip
-    d = (ELBOW - SHOULDER).normalized()
-    c = ELBOW + Vector((0, 0, .004))
+    c = ELBOW + Vector((0, 0, .004)) - d * ROLLED
     prof = [(.036, -.020), (.0445, -.026), (.0490, -.022), (.0505, -.006), (.0500, .010), (.0480, .020), (.0410, .023), (.0330, .018), (.0320, .004)]
     pts = [c + d * p[1] for p in prof]
     side = Vector((d.z, 0, -d.x)).normalized() * -1
@@ -415,7 +418,11 @@ def sleeve(part, cuff):
 def forearm(part):
     a, b = ELBOW + Vector((-.004, 0, .02)), WRIST
     prof = [(.0275, .0290), (.0305, .0315), (.0280, .0290), (.0225, .0240), (.0180, .0200), (.0160, .0190)]      # full where the bellies lie, tendons at the wrist
-    mw.tube(part, arm_pts(a, b + (b - a) * .04, 14, .002), [mw.spline(prof, i / 14) for i in range(15)], 20, cap=False)
+    up = (SHOULDER - ELBOW).normalized()
+    into = [a + up * ROLLED * i / 4 for i in (4, 3, 2, 1)]              # the end of the upper arm, up to inside the cuff
+    rows = [i for i in range(29) if not i % 2 or i < 9]                 # closer together where the elbow bends
+    line = arm_pts(a, b + (b - a) * .04, 28, .002)
+    mw.tube(part, into + [line[i] for i in rows], [prof[0]] * 4 + [mw.spline(prof, i / 28) for i in rows], 20, cap=False)
 
 
 def bandage(part):
@@ -489,7 +496,7 @@ def leg(part):
     def crease(u, row):
         t, front = steps[round(row * (len(steps) - 1))], max(0, math.cos(2 * math.pi * u))
         press = .035 * front ** 14 + .025 * max(0, -math.cos(2 * math.pi * u)) ** 14
-        return 1 + press + .022 * math.sin(u * 12 + t * 40) * math.exp(-((t - .57) / .09) ** 2)
+        return 1 + press + .022 * math.sin(4 * math.pi * u + t * 40) * math.exp(-((t - .57) / .09) ** 2)
     mw.tube(part, pts, rs, 36, vs=[1 - t for t in steps], cap=False, mod=crease)
 
 
@@ -618,7 +625,7 @@ LINES = {"face": SKIN_LINE, "neck": SKIN_LINE, "arm": SKIN_LINE, "hair": (78, 70
 
 # Share of triangles each piece keeps in the game. The small hidden pieces go lowest; the silhouette of the hair stays.
 GAME = {"Head": .85, "Neck": .40, "Ears": .35, "EarsInner": .40, "HairFront": .90, "HairBack": .50, "HairCap": .30, "Shirt": .30, "Collar": .35,
-        "Vest": .30, "Sleeves": .40, "Cuffs": .40, "Forearms": .35, "Bandage": .40, "Trousers": .35, "Socks": .40, "Boots": .30, "Tongues": .30,
+        "Vest": .30, "Sleeves": .40, "Cuffs": .40, "Forearms": 1.0, "Bandage": 1.0, "Trousers": .55, "Socks": .40, "Boots": .30, "Tongues": .30,
         "Soles": .35, "Laces": .22, "Hands": .45}
 
 
@@ -664,7 +671,7 @@ def build(game=False):
         ("Shirt", "shirt", "shirt", dict(thickness=.003, outline=.0014)), ("Collar", "collar", "shirt", dict(thickness=.0035, outline=.0012)),
         ("Vest", "vest", "vest", dict(thickness=.003)), ("Sleeves", "sleeve", "sleeve", {}), ("Cuffs", "cuff", "sleeve", {}),
         ("Forearms", "arm", "arm", dict(outline=.0017)), ("Bandage", "band", "band", dict(outline=.0016)),
-        ("Trousers", "leg", "leg", dict(thickness=.003)), ("Socks", "sock", "sock", {}),
+        ("Trousers", "leg", "leg", dict(thickness=.003, firm=lambda p: abs(p.z - .43) < .07)), ("Socks", "sock", "sock", {}),
         ("Boots", "boot", "boot", dict(thickness=.003)), ("Tongues", "tongue", "boot", dict(thickness=.002, outline=.0014)),
         ("Soles", "sole", "sole", {}), ("Laces", "lace", "lace", dict(outline=.0007))]
     obs = [parts[p].build("SM_Eren_" + n, M[m], line=LINES.get(m), keep=keep[n], **kw) for n, p, m, kw in spec]

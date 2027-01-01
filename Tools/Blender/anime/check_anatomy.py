@@ -140,19 +140,23 @@ def strokes():
 
 
 def hinges():
-    """A limb keeps its thickness through a deep bend. Rings of skin round a knee are bent as the game bends them, with and without the bone between."""
+    """A limb keeps its thickness through a deep bend and its side does not fold over itself. A slice through a knee .13 m thick is bent as the
+    game bends it, and again with skin that goes from one bone straight to the other."""
     r = .065
-    for bend, least in ((90, .9), (135, .8)):
+    plain = lambda past, out: (1 - motion.ramp(past, -.055, .055), 0, motion.ramp(past, -.055, .055))             # noqa: E731
+    for bend, least in ((90, .85), (100, .85), (135, .70)):
         shin = Matrix.Rotation(math.radians(bend), 3, "X")
-        turn = {"Thigh_L": Matrix.Identity(3), "Shin_L": shin, "Knee_L": anatomy.halfway(Matrix.Identity(3), shin)}
-        kept = []
-        for hand in (anatomy.between, lambda w, side: w):
-            def put(y, z):
-                p = Vector((0, y, z))
-                low = anatomy.below_knee(p, Vector(), r)
-                return sum((turn[n] @ p * x for n, x in hand({"Thigh_L": 1 - low, "Shin_L": low}, "_L").items()), Vector())
-            kept.append(min((put(-r, z / 200) - put(r, z / 200)).length / (2 * r) for z in range(-20, 21)))
+        turns = Matrix.Identity(3), anatomy.halfway(Matrix.Identity(3), shin), shin
+        kept, folded = [], []
+        for share in (anatomy.fold, plain):
+            place = [[sum((t @ Vector((0, -out * r / 20, -past / 200)) * w for t, w in zip(turns, share(past / 200, out * r / 20))), Vector())
+                      for out in range(-20, 21)] for past in range(-26, 27)]
+            kept.append(min((row[0] - row[-1]).length / (2 * r) for row in place))
+            cells = [(q[k + 1] - q[k]).cross(p[k] - q[k]).x for p, q in zip(place, place[1:]) for k in range(40)]
+            folded.append(sum(c * cells[0] < 0 for c in cells) / len(cells))
         check(kept[0] >= least > kept[1], f"knee bent {bend}: {kept[0]:.0%} of its thickness is left ({kept[1]:.0%} without the bone between)")
+        if bend <= 100:                     # as far as the clips go; past that the thigh and the calf press into each other
+            check(folded[0] < .02 < folded[1], f"knee bent {bend}: {folded[0]:.1%} of its side folds over itself ({folded[1]:.1%} without)")
 
 
 def shares():

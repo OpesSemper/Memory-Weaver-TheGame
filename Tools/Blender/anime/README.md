@@ -28,7 +28,7 @@ Checked in Unity 6000.7.1f1 with URP: scale 1, no root rotation, clips and lengt
 | File | Height | Triangles | Clips (60 fps, frames) |
 |---|---|---|---|
 | PC_Partner | 1.72 m | about 58k for one look, 136k in the file | Idle 180, Walk 64, Run 40, Guard 120, Attack1 30, Attack2 32, Attack3 48, Dodge 26, Hurt 25, Reach 21, Kneel 30 |
-| CH_Eren | 1.53 m | 49k | Idle 180, Walk 58, Run 36, Cast 84, Worried 150, GiveHand 102 |
+| CH_Eren | 1.53 m | 53k | Idle 180, Walk 58, Run 36, Cast 84, Worried 150, GiveHand 102 |
 | CH_Villager | 1.76 m | 61k | Idle 200, Walk 66, SitTie 120, Shout 120 |
 
 Clips play in place. All characters have the same 55 bones: 17 of the body (`Hips`, `Spine`, `Chest`, `Neck`, `Head`, and `UpperArm`, `Forearm`, `Hand`, `Thigh`, `Shin`, `Foot` with `_L` or `_R`) and 19 more on each side: `Clavicle`, `Scapula`, `Deltoid`, `UpperArmRoll`, `Elbow`, `Knee` and the 13 muscles listed in [ANATOMY.md](ANATOMY.md). Clips move them; those of the muscles have scale curves, so keep scale on when importing. Code that poses the bones itself has to move them too, as `Mover.shoulder`, `Mover.hinges` and `Mover.flex` in `motion.py` do. Without the first the shoulders stay down; without the second knees and elbows break, because their skin hangs on `Knee` and `Elbow`; without the third the muscles stay as they are at rest and nothing breaks. Unity's prefab pose is the first clip, not the bind pose.

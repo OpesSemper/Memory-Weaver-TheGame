@@ -52,8 +52,8 @@ def weights(o, co, zone):
         a = ramp(-z, -.175, -.115)
         return {"Shin" + s: 1 - a, "Foot" + s: a}
     if zone == bp.LEG:
-        a, b = ramp(-z, -.945, -.830), anatomy.below_knee(co, KNEE + Vector((0, 0, .008)))
-        return {"Hips": 1 - a, "Thigh" + s: a * (1 - b), "Shin" + s: a * b}
+        a = ramp(-z, -.945, -.830)
+        return {"Hips": 1 - a, "Knee" + s: a}
     if zone == bp.RIGID:
         return {"Hips": .6, "Spine": .4} if z > 1.02 else {"Hips": 1}
     a, b = ramp(z, .97, 1.07), ramp(z, 1.10, 1.23)
